@@ -1,0 +1,10 @@
+node_modules/
+.local/
+native/bin/
+native/obj/
+research/*.json3
+research/*schema*/
+bol/
+*.log
+dist/
+.chart-data-*/

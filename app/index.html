@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+<title>Amartya AI</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<aside class="sidebar">
+  <div class="brand"><span class="brand-icon">p<span>·</span></span><div>amartya ai<small>YOUR WINDOWS COMPANION</small></div></div>
+  <button id="new-chat" class="new-chat">Today's conversation</button>
+  <div class="section-label">YOUR CONVERSATIONS</div><nav id="threads" aria-label="Conversations"></nav>
+  <div class="sidebar-bottom"><button id="journal-button" class="quiet">Activity journal</button><button id="settings-button" class="quiet">⚙ <span>Preferences & memory</span></button>
+  <div class="account"><span id="account-dot" class="dot"></span><div><strong id="account-name">Checking subscriptions</strong><small id="account-detail">ChatGPT · Claude</small></div></div>
+  <button id="login-button">Check existing accounts <span>↻</span></button></div>
+</aside>
+<main>
+  <header><div><span class="local-tag">● LOCAL APP</span><span id="title">Your space to get things done</span></div><button id="stop-button" class="stop">■ Stop all <kbd>Ctrl Alt Esc</kbd></button></header>
+  <div id="notice" role="status" hidden></div>
+  <section id="welcome">
+    <h1>What would you like<br>to <em>do today?</em></h1>
+    <p>Tell me what you need. I’ll work with your apps,<br>keep track of the details, and get back to you.</p>
+    <div class="suggestions"><button data-prompt="Open Chrome."><span>↗</span><strong>Open something</strong><small>“Open Chrome.”</small></button><button data-prompt="List my open windows and tell me which one is active."><span>▤</span><strong>Find my place</strong><small>“What’s open on my desktop?”</small></button><button data-prompt="Remember that Chrome is my preferred browser."><span>✧</span><strong>Remember a preference</strong><small>“Chrome is my go-to browser.”</small></button></div>
+    <div id="setup-note">Checking for existing ChatGPT and Claude sign-ins.</div>
+  </section>
+  <section id="conversation" aria-live="polite" hidden><div id="messages"></div><details id="activity" hidden><summary>Task activity</summary><ol id="activity-list"></ol></details></section>
+  <div id="approvals"></div>
+  <footer>
+    <div class="composer"><label for="command" class="sr-only">Your command</label><textarea id="command" rows="2" placeholder="What would you like to get done?" maxlength="30000"></textarea><div class="composer-bottom"><button id="dictate-button" class="dictate">◉ <span>Start / stop voice</span></button><button id="send-button" class="send" aria-label="Send command">↑</button></div></div>
+    <div class="composer-hint"><span id="status-text">Ready when you are</span><span>Enter to send · Shift+Enter for a new line</span></div>
+  </footer>
+</main>
+<dialog id="settings-dialog"><form method="dialog"><button class="close" aria-label="Close preferences">×</button></form><div class="eyebrow">MAKE IT YOURS</div><h2>Preferences & memory</h2>
+  <label class="field-label" for="provider-setting">Assistant provider</label><select id="provider-setting"><option value="">Choose a provider</option><option value="chatgpt">ChatGPT</option><option value="claude">Claude</option></select>
+  <p id="provider-status" class="settings-note"></p>
+  <label class="setting"><div><strong>Speak replies</strong><small>Use the selected speech provider</small></div><input id="speak-setting" type="checkbox"></label>
+  <label class="field-label" for="deepgram-key">Deepgram voice</label>
+  <p class="settings-note">Use Nova-3 for dictation and Aura-2 for replies. Connecting tests both APIs with a short sample. Command audio and spoken reply text use your Deepgram account.</p>
+  <input id="deepgram-key" type="password" autocomplete="off" spellcheck="false" aria-label="Deepgram API key" placeholder="Deepgram API key">
+  <button id="deepgram-connect">Save key</button><button id="deepgram-change" hidden>Change key</button>
+  <button id="deepgram-local" hidden>Use local voice</button><button id="deepgram-remove" hidden>Remove saved key</button>
+  <p class="settings-note" id="deepgram-status" role="status"></p>
+  <p class="settings-note" id="deepgram-message" role="status" hidden></p>
+  <label class="setting"><div><strong>Wake word</strong><small>Say “Amartya” or “Hey Amartya”. Listens locally on your default microphone while idle.</small></div><input id="wake-setting" type="checkbox"></label>
+  <p id="wake-status" class="settings-note">Wake listening pauses during commands and spoken replies.</p>
+  <label class="setting"><div><strong>Connect Chrome</strong><small>Playwright extension required. Restart the app after changing.</small></div><input id="browser-setting" type="checkbox"></label>
+  <button id="browser-help" class="link-button">Open browser extension setup ↗</button>
+  <p id="handy-status" class="settings-note">Handy provides offline voice input. Ctrl+Windows opens Amartya AI and toggles recording. Wispr Flow also works.</p>
+  <button id="handy-open" class="link-button">Open Handy settings</button>
+  <label class="field-label" for="model-setting">Agent model</label><select id="model-setting"><option value="">Your account’s default</option></select>
+  <label class="field-label" for="memory-setting">Things to remember</label><textarea id="memory-setting" rows="5" maxlength="12000" placeholder="Your preferred browser, writing style, or other useful preferences. Never store passwords here."></textarea>
+  <p class="settings-note">Existing Codex and Claude Code subscription logins are detected automatically. Prompts and tool results go to your chosen provider. Conversations stay with the provider that started them.</p>
+  <button id="manual-login" class="link-button">Connect ChatGPT only if needed ↗</button><br>
+  <p class="settings-note">To connect Claude if it is missing, sign in once in Claude Code, then use “Check existing accounts.” No account connection opens automatically.</p>
+  <button id="save-settings" class="primary">Save preferences</button>
+</dialog>
+<dialog id="provider-dialog"><div class="eyebrow">TWO ASSISTANTS. YOUR CHOICE.</div><h2>Which one should I use?</h2><p>Both ChatGPT and Claude are signed in on this laptop. Choose one for AI requests.</p><div class="provider-options"><button class="primary" data-provider="chatgpt">Use ChatGPT</button><button class="primary" data-provider="claude">Use Claude</button><button id="local-only">Local commands only</button></div><p class="settings-note">You can switch in Preferences. Your conversations stay separate. We’ll ask again next time you open the app if both are available.</p></dialog>
+<dialog id="journal-dialog"><form method="dialog"><button class="close" aria-label="Close activity journal">×</button></form><h2>Activity journal</h2>
+  <div class="journal-filters"><label>Period<select id="journal-period"><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option><option value="year">Year</option></select></label><label>Date<input type="date" id="journal-date"></label></div>
+  <p id="journal-count" role="status"></p><ul id="journal-highlights"></ul><details><summary>All recorded requests</summary><ol id="journal-results"></ol></details>
+</dialog><script src="renderer.js"></script></body></html>

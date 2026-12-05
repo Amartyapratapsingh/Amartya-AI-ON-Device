@@ -1,0 +1,75 @@
+:root {
+  color-scheme:dark;
+  --panel:#090b0e; --field:#0b1016; --control:#1b2430; --hover:#283646; --edge:#384756;
+  --ink:#e8eef5; --muted:#adbac9; --blue:#93b9e7;
+}
+* { box-sizing:border-box }
+html,body { margin:0; width:100%; height:100%; overflow:hidden; background:transparent; color:var(--ink); font:14px/1.4 "Segoe UI Variable Text","Segoe UI",sans-serif }
+[hidden],.aura,.work-bar,.aura-only .capsule,.working .panel-content { display:none!important }
+.aura-only .aura { display:block!important; position:fixed; inset:0; pointer-events:none; border-radius:18px }
+.aura{border:2px solid #85c4ff80;box-shadow:inset 0 0 48px #48a7ff55;animation:none;overflow:hidden}
+.edge-colors {
+  position:absolute; inset:-2px;
+  background:
+    radial-gradient(ellipse at 0% 0%,#388cfacc,transparent 50%),
+    radial-gradient(ellipse at 100% 0%,#509bffcc,transparent 50%),
+    radial-gradient(ellipse at 0% 100%,#509bffcc,transparent 50%),
+    radial-gradient(ellipse at 100% 100%,#388cfacc,transparent 50%);
+  mask-image:linear-gradient(#000,transparent 16%,transparent 84%,#000),linear-gradient(90deg,#000,transparent 12%,transparent 88%,#000);
+}
+.dot-field{position:absolute;inset:0;background-image:radial-gradient(circle,#b1cfeb80 .7px,transparent .95px);background-size:7px 7px;mask-image:radial-gradient(ellipse at center,#00000008 20%,#0008 75%,#000 100%);opacity:.58}
+@keyframes color-drift{0%{transform:scale(1)}50%{transform:scale(1.035)}100%{transform:scale(1)}}
+#cursor-halo{position:fixed;left:0;top:0;z-index:3;pointer-events:none;will-change:transform}.cursor-ring{position:absolute;left:-11px;top:-11px;width:24px;height:24px;border:1px solid #d3eaffbb;border-radius:50%;box-shadow:0 0 15px #68b7ff66}.cursor-ring:before{content:'';position:absolute;inset:-5px;border:1px solid #70a9de5c;border-radius:50%;animation:cursor-pulse 1.8s ease-out infinite}#cursor-label{position:absolute;top:21px;left:15px;white-space:nowrap;color:#e3f2ff;font-size:10px;font-weight:500;background:#10202eee;border:1px solid #a2c2e04d;padding:5px 9px;border-radius:7px;box-shadow:0 3px 12px #0005}@keyframes cursor-pulse{to{transform:scale(1.45);opacity:0}}[hidden]{display:none!important}
+#dot-wave{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.aura{opacity:1;animation:none}.edge-colors{opacity:.9;animation:color-drift 16s ease-in-out infinite alternate}
+.capsule {
+  position:relative; margin:8px; background:var(--panel); border:1px solid var(--edge); border-radius:15px;
+  box-shadow:0 2px 6px #0007;
+}
+.panel-rim { position:absolute; z-index:1; inset:-1px; width:calc(100% + 2px); height:calc(100% + 2px); overflow:visible; pointer-events:none }
+.panel-rim rect { x:1px; y:1px; width:calc(100% - 2px); height:calc(100% - 2px); rx:14px; fill:none; stroke-linecap:round }
+.panel-rim g { animation:panel-orbit 800ms linear infinite }
+.panel-rim .trail { stroke:#347de3; stroke-opacity:.75; stroke-width:3px; stroke-dasharray:100 900 }
+.panel-rim .beam { stroke:#5ca8ff; stroke-width:2px; stroke-dasharray:48 952 }
+.panel-rim .tip { stroke:#b1dcff; stroke-width:2px; stroke-dasharray:12 988 }
+@keyframes panel-orbit { to { stroke-dashoffset:1000 } }
+.panel-content { padding:11px 15px 10px }
+header,.working .work-bar,footer,#quick { display:flex; align-items:center }
+header { gap:9px; min-height:26px; -webkit-app-region:drag }
+.identity { font-size:14px; font-weight:650; letter-spacing:-.35px }
+.divider { height:13px; width:1px; background:var(--edge) }
+h1 { margin:0; font-size:12px; font-weight:500; color:var(--blue); flex:1; min-width:0 }
+button,textarea { font:inherit; -webkit-app-region:no-drag }
+button { cursor:pointer; font-size:12px; line-height:16px; font-weight:600; border:1px solid var(--edge); border-radius:7px; background:var(--control); color:var(--ink); padding:5px 10px }
+button:hover { background:var(--hover) }
+button:focus-visible,textarea:focus-visible { outline:2px solid var(--blue); outline-offset:1px }
+button:disabled { opacity:.5; cursor:default }
+#close { margin-left:auto; font-size:18px; font-weight:400; width:28px; height:28px; padding:0; border-color:transparent; background:transparent; color:var(--muted) }
+#close:hover { background:var(--hover) }
+.signal { width:21px; height:20px; display:inline-flex; align-items:center; justify-content:center; gap:2px; flex:none; color:var(--blue) }
+.signal i { display:block; width:2.5px; height:8px; background:currentColor; border-radius:2px }
+.signal i:nth-child(2) { height:14px }
+.signal i:nth-child(3) { height:19px }
+.signal i:nth-child(4) { height:11px }
+.signal i:nth-child(5) { height:6px }
+.recording .signal { transform:scaleY(var(--voice-scale,1)); transition:transform 100ms }
+.working .signal i { animation:meter 1.35s ease-in-out infinite alternate }
+.working .signal i:nth-child(even) { animation-delay:-.7s }
+@keyframes meter { to { transform:scaleY(.44) } }
+section { max-height:195px; overflow-y:auto }
+#reply { white-space:pre-wrap; overflow-wrap:anywhere; max-height:106px; overflow:auto; line-height:1.48; margin:7px 1px 8px; color:var(--ink) }
+#quick { flex-wrap:wrap; gap:5px; margin:6px 1px 9px }
+#transcript { display:block; width:100%; resize:vertical; min-height:34px; height:34px; max-height:78px; border-radius:7px; border:1px solid var(--edge); background:var(--field); color:var(--ink); padding:6px 9px; font-size:13px; margin:6px 0 }
+#transcript::placeholder { color:var(--muted) }
+footer { gap:6px; min-height:29px }
+#hint { flex:1; min-width:0; margin:0; color:var(--muted); font-size:11px; line-height:1.4 }
+#send,#Yes { background:var(--blue); border-color:var(--blue); color:var(--field) }
+#send:hover,#Yes:hover { background:#accdf3 }
+.working .work-bar { display:flex!important; padding:12px 14px; gap:9px }
+.work-copy { flex:1; min-width:0; display:grid; gap:1px }
+.work-copy strong,.work-copy span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.work-copy strong { font-size:13px; font-weight:650 }
+.work-copy span { font-size:11px; color:var(--muted) }
+#open-main { background:transparent; border-color:transparent }
+#type-instead { background:transparent; border-color:transparent; font-weight:500 }
+#transcript { resize:none }
+@media(prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none!important; transition:none!important } }

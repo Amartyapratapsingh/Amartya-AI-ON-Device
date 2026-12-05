@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'"><title>Amartya AI Voice</title><link rel="stylesheet" href="voice.css"></head>
+<body><div class="aura" aria-hidden="true"><div class="edge-colors"></div><div class="dot-field"></div></div><div id="cursor-halo" hidden aria-hidden="true"><span class="cursor-ring"></span><span id="cursor-label">Amartya AI · working</span></div><main class="capsule">
+<svg class="panel-rim" aria-hidden="true" focusable="false">
+  <g><rect class="trail" pathLength="1000"/><rect class="beam" pathLength="1000"/><rect class="tip" pathLength="1000"/></g>
+</svg>
+<div class="work-bar"><span class="signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><div class="work-copy"><strong id="work-detail" role="status">Working on your request</strong><span id="work-title"></span></div><button id="open-main" aria-label="Open conversation">Chat</button><button id="stop-work">Stop</button></div>
+<div class="panel-content"><header><span class="signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><strong class="identity">Amartya</strong><span class="divider" aria-hidden="true"></span><h1 id="status" role="status">Ready</h1><button id="close" aria-label="Close voice panel">&times;</button></header>
+<section><div id="reply" hidden></div><div id="quick" hidden><button id="Yes">Yes</button><button id="No">No</button><button id="approve-task" hidden>Approve task</button><button id="always" hidden>Always approve</button></div>
+<textarea id="transcript" rows="1" maxlength="30000" placeholder="Type a request…" aria-label="Voice transcript"></textarea></section>
+<footer><p id="hint">Speak, then pause to send</p><button id="type-instead" hidden>Type instead</button><button id="toggle">Listen</button><button id="send">Send</button></footer></div>
+</main><script src="voice-endpoint.js"></script><script src="voice-capture.js"></script><script src="voice.js"></script><script src="dot-wave.js"></script></body></html>
