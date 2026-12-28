@@ -33,6 +33,11 @@ const blockedWindows = /^(?:explorer|startmenuexperiencehost|searchhost|searchap
 const addressBar = /\baddress (?:and search )?(?:bar|field)\b|\benter (?:an? )?(?:web )?address\b/i
 const moves = new Set(['open_url', 'open_app', 'switch_tab', 'window_control'])
 const allowed = new Set(['action', ...Object.keys(fastTools[1].inputSchema.properties.steps.items.properties)])
+// Address bars have other names in other languages, so refuse script and app links in any field.
+function isLink(value) {
+  const text = value.replace(/[\x00-\x1f]/g, '').trimStart()
+  return /^(?:javascript|vbscript|data|file|blob|view-source|chrome|edge|about|ms-[a-z-]+):/i.test(text) || /^(?!https?:)[a-z][a-z0-9+.-]*:\S/i.test(text)
+}
 // Turn one step into an engine call. The model's arguments are untrusted, so check them here too.
 export function engineStep(step) {
   const { action, ...args } = step || {}
@@ -43,9 +48,7 @@ export function engineStep(step) {
   // engine's name-based confirmation for Send, Buy and Delete.
   for (const key of Object.keys(args)) if (!allowed.has(key)) throw new Error(`${action} does not accept ${key}. Use the control's visible name.`)
   if (action === 'type_text' && !args.name?.trim?.()) throw new Error('type_text needs the name of the text field.')
-  // Address bars have other names in other languages, so refuse script and app links in any field.
-  const typed = action === 'type_text' ? args.text.replace(/[\x00-\x1f]/g, '').trimStart() : ''
-  if (/^(?:javascript|vbscript|data|file|blob|view-source|chrome|edge|about|ms-[a-z-]+):/i.test(typed) || /^(?!https?:)[a-z][a-z0-9+.-]*:\S/i.test(typed)) throw new Error('This text cannot be typed with this tool.')
+  if (action === 'type_text' && isLink(args.text)) throw new Error('This text cannot be typed with this tool.')
   if (addressBar.test(args.name || '')) throw new Error('Use open_url instead of the address bar.')
   if (action === 'window' && !windowStates.includes(args.state)) throw new Error('Unknown window state. Use windows_close to close a window.')
   if (action === 'open_url' && !/^https?:\/\//i.test(args.url)) throw new Error('Only HTTP(S) URLs are allowed.')
@@ -106,7 +109,9 @@ export class FastDesktop {
       const screen = await this.call('desktop_observe', {}, live), wanted = args.name.trim().toLowerCase()
       const fields = [...screen.text.matchAll(/^(?:\[[^\]]+\] )?\S+ (?:edit|combo|doc) "(.*?)"(?= |$)(.*)$/gm)].filter(m => m[1].trim().toLowerCase() === wanted)
       if (!screen.ok || fields.length !== 1) return `${fields.length ? 'More than one' : 'No'} text field is named "${args.name}" in the active window, so nothing was typed.`
-      if (/ val="(?:[a-z-]+:\/\/|[\w-]+(?:\.[\w-]+)+[/"])/i.test(fields[0][2])) return 'That field holds a web address. Use open_url instead.'
+      const value = / val="(.*?)"(?= |$)/.exec(fields[0][2])?.[1] || ''
+      if (/^(?:[a-z-]+:\/\/|localhost\b|[\w-]+(?:\.[\w-]+)+(?:[:/]|$))/i.test(value)) return 'That field holds a web address. Use open_url instead.'
+      if (!args.clear && isLink(value + args.text)) return 'That would complete a script or app link, so nothing was typed.' // Typed in two halves.
     }
     // Last check before the input. The engine cannot take a window handle, so a tiny gap remains.
     const { hwnd, process } = await this.foreground(live)

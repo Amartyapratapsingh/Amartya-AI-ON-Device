@@ -83,7 +83,7 @@ test('input goes only to the window last shown, and typing only to a field that 
   // Whatever a step opens or switches to must be shown before it gets input.
   assert.equal((await fast.run('desktop_steps', { steps: [{ action: 'open_url', url: 'https://x.com' }, { action: 'wait', ms: 50 }, ...click.steps] })).ok, false)
   assert.equal(acts(), 3)
-  const type = async name => (await fast.run('desktop_steps', { steps: [{ action: 'type_text', name, text: 'hi' }] })).text
+  const type = async (name, text = 'hi') => (await fast.run('desktop_steps', { steps: [{ action: 'type_text', name, text }] })).text
   assert.match(await type('Search'), /No text field/)
   assert.match(await type('Fin'), /No text field/) // Part of a name is not enough.
   screen = 'e1 btn "Find" (5,5)'; assert.match(await type('Find'), /No text field/)
@@ -91,6 +91,8 @@ test('input goes only to the window last shown, and typing only to a field that 
   assert.equal(acts(), 3)
   screen = '[MENU] e1 edit "Find" (5,5)'; await type('Find'); assert.equal(acts(), 4)
   screen = 'e1 edit "Adresse" val="example.com/a" (5,5)'; assert.match(await type('Adresse'), /holds a web address/)
+  screen = 'e1 edit "Adresse" val="localhost:80" *FOCUS* (5,5)'; assert.match(await type('Adresse'), /holds a web address/)
+  screen = 'e1 edit "Adresse" val="javascript" *FOCUS* (5,5)'; assert.match(await type('Adresse', ':alert(1)'), /complete a script/)
   assert.equal(acts(), 4)
   fast.stop()
 })
