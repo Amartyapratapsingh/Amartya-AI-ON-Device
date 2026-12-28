@@ -9,12 +9,15 @@ import { CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import { FastDesktop, engineStep } from '../src/fast-desktop.mjs'
 import { WindowsTools } from '../src/tools.mjs'
 
-function engine(reply = () => ({ content: [{ type: 'text', text: 'ok' }] })) {
+function engine(reply = () => ({ content: [{ type: 'text', text: 'ok' }] }), foreground = 'chrome.exe') {
   const calls = []
   const createTransport = () => {
     const [client, remote] = InMemoryTransport.createLinkedPair()
     const server = new Server({ name: 'buadive', version: '3.0.0' }, { capabilities: { tools: {} } })
-    server.setRequestHandler(CallToolRequestSchema, ({ params }) => { calls.push(params); return reply(params) })
+    server.setRequestHandler(CallToolRequestSchema, ({ params }) => {
+      if (params.name === 'desktop_status') return { content: [{ type: 'text', text: JSON.stringify({ foreground: foreground && { process_name: foreground } }) }] }
+      calls.push(params); return reply(params)
+    })
     void server.connect(remote)
     return client
   }
@@ -45,11 +48,23 @@ test('a failed or declined step stops the rest', async () => {
 })
 test('unsafe or unclear steps are refused before anything runs', async () => {
   for (const step of [{ action: 'click', id: 'e5', name: 'OK' }, { action: 'click', x: 1, y: 2 }, { action: 'click' }, { action: 'read_file', path: 'x' }, { action: 'constructor' },
-    { action: 'open_url', url: 'file:///c:/x' }, { action: 'open_app', app: 'Windows PowerShell' }, { action: 'open_app', app: 'notepad', args: 'x' }, { action: 'hotkey', keys: 'win+r' }, null])
+    { action: 'open_url', url: 'file:///c:/x' }, { action: 'open_app', app: 'Windows PowerShell' }, { action: 'open_app', app: 'notepad', args: 'x' }, { action: 'open_app', app: 'C:\\Windows\\System32\\cmd.exe' }, { action: 'open_app', app: 'python' },
+    ...['win+r', 'ctrl+esc', 'Ctrl + Escape', 'ctrl+shift+esc', 'lwin', 'alt+space', 'alt+tab'].map(keys => ({ action: 'hotkey', keys })), null])
     assert.throws(() => engineStep(step), Error, JSON.stringify(step))
+  for (const keys of ['Ctrl+L', 'f', 'enter', 'escape', 'ctrl+shift+t', 'alt+left']) assert.equal(engineStep({ action: 'hotkey', keys }).tool, 'hotkey')
   const { calls, fast } = engine()
-  await assert.rejects(fast.run('desktop_steps', { steps: [{ action: 'click', name: 'OK' }, { action: 'hotkey', keys: 'Win+R' }] }), /Windows-key/)
+  await assert.rejects(fast.run('desktop_steps', { steps: [{ action: 'click', name: 'OK' }, { action: 'hotkey', keys: 'Win+R' }] }), /shortcut is not allowed/)
   assert.equal(calls.length, 0)
+})
+test('input never reaches terminals, Start, or the Explorer address bar', async () => {
+  const type = { action: 'type_text', text: 'powershell', press_enter: true }
+  for (const [foreground, step, sent] of [['WindowsTerminal.exe', type, 0], ['SearchHost.exe', { action: 'click', name: 'Open' }, 0], ['explorer.exe', type, 0], ['explorer.exe', { action: 'hotkey', keys: 'enter' }, 0], [null, type, 0], ['explorer.exe', { action: 'click', name: 'Downloads' }, 1], ['chrome.exe', type, 1]]) {
+    const { calls, fast } = engine(undefined, foreground)
+    const result = await fast.run('desktop_steps', { steps: [step] })
+    assert.equal(calls.filter(c => c.name === 'desktop_act').length, sent, `${foreground} ${step.action}`)
+    assert.equal(result.ok, sent === 1)
+    fast.stop()
+  }
 })
 test('Stop ends the remaining steps, and the engine reconnects for the next request', async () => {
   let desktop

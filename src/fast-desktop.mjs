@@ -20,6 +20,12 @@ name is the control's exact visible text from the last screen. Direct URLs are f
     } } } }, required: ['steps'], additionalProperties: false } },
 ]
 
+// Allowlists: anything that could reach a command line must go through the approved shell tool.
+const safeApps = new Set(['notepad', 'calculator', 'calc', 'chrome', 'google chrome', 'edge', 'microsoft edge', 'firefox', 'brave', 'opera', 'explorer', 'file explorer', 'spotify', 'whatsapp', 'telegram', 'discord', 'slack', 'zoom', 'teams', 'microsoft teams', 'word', 'excel', 'powerpoint', 'outlook', 'onenote', 'paint', 'photos', 'camera', 'vlc'])
+const safeKeys = /^(?:(?:(?:ctrl|shift)\+){0,2}(?:[a-z0-9]|enter|tab|space|backspace|delete|home|end|pageup|pagedown|up|down|left|right)|alt\+(?:left|right)|esc|escape|f5|f11)$/
+// Start, Search, terminals and script hosts, which can also be reached by clicking.
+const blockedWindows = /^(?:startmenuexperiencehost|searchhost|searchapp|searchui|shellexperiencehost|cmd|conhost|openconsole|windowsterminal|wt|powershell|powershell_ise|pwsh|bash|wsl|wslhost|mintty|python|pythonw|node|wscript|cscript|mshta|mmc|regedit|taskmgr|code)$/
+
 const allowed = new Set(['action', ...Object.keys(fastTools[1].inputSchema.properties.steps.items.properties)])
 // Turn one step into an engine call. The model's arguments are untrusted, so check them here too.
 export function engineStep(step) {
@@ -31,8 +37,8 @@ export function engineStep(step) {
   // engine's name-based confirmation for Send, Buy and Delete.
   for (const key of Object.keys(args)) if (!allowed.has(key)) throw new Error(`${action} does not accept ${key}. Use the control's visible name.`)
   if (action === 'open_url' && !/^https?:\/\//i.test(args.url)) throw new Error('Only HTTP(S) URLs are allowed.')
-  if (action === 'open_app' && /\b(?:cmd|command|powershell|pwsh|terminal|wt|run|regedit|registry|wscript|mshta|bash|wsl)\b/i.test(args.app)) throw new Error('Command windows cannot be opened with this tool.')
-  if (action === 'hotkey' && /\b(?:win|windows|super|meta|cmd|command)\b/i.test(args.keys)) throw new Error('Windows-key shortcuts are not allowed.')
+  if (action === 'open_app' && !safeApps.has(args.app.trim().toLowerCase())) throw new Error('This app is not on the fast tool\'s list. Ask the user to open it.')
+  if (action === 'hotkey' && !safeKeys.test(args.keys = args.keys.toLowerCase().replace(/\s+/g, ''))) throw new Error('This shortcut is not allowed.')
   if (action === 'switch_tab') return { tool: action, args: { target: args.title } }
   if (action === 'window') return { tool: 'window_control', args: { action: args.state, title: args.title || '' } }
   if (action === 'wait') return { tool: action, args: { ...args, ms: Math.min(Math.max(args.ms || 2000, 50), 10000) } }
@@ -60,6 +66,15 @@ export class FastDesktop {
     const result = await client.callTool({ name, arguments: args }, undefined, { timeout: 120000 })
     return { ok: !result.isError, text: (result.content || []).map(item => item.text || '').join('\n').slice(0, 24000) }
   }
+  // Checked right before each input, because an earlier step can change the active window.
+  async checkWindow({ tool, args }) {
+    if (['open_url', 'open_app', 'switch_tab', 'window_control', 'wait', 'scroll'].includes(tool)) return
+    let process
+    try { process = JSON.parse((await this.call('desktop_status')).text).foreground.process_name.toLowerCase().replace(/\.exe$/, '') } catch {}
+    if (!process) return 'The active window could not be checked, so nothing was sent.'
+    // File Explorer's address bar and the Run dialog both start programs from typed text.
+    if (blockedWindows.test(process) || (process === 'explorer' && (tool === 'type_text' || /enter$/.test(args.keys)))) return `Input to ${process} is not allowed with this tool.`
+  }
   async run(name, args, active = () => true) {
     if (name === 'desktop_screen') return this.call('desktop_observe')
     if (!Array.isArray(args.steps) || !args.steps.length || args.steps.length > 12) throw new Error('Use 1 to 12 steps.')
@@ -68,7 +83,9 @@ export class FastDesktop {
     let ok = true
     for (const [index, step] of steps.entries()) {
       if (!active()) throw new Error('Stopped by user.')
-      const result = await this.call('desktop_act', step)
+      const blocked = await this.checkWindow(step)
+      if (!active()) throw new Error('Stopped by user.')
+      const result = blocked ? { ok: false, text: blocked } : await this.call('desktop_act', step)
       lines.push(`${index + 1}. ${result.ok ? '' : 'FAILED: '}${result.text.slice(0, 600)}`)
       if (!result.ok) { ok = false; lines.push(`Steps after ${index + 1} were not run.`); break }
     }
