@@ -7,6 +7,7 @@ import { saveVideo } from './save-video.mjs'
 import { powerIntent, runPower, listFolder } from './windows-system.mjs'
 import { stat, realpath } from 'node:fs/promises'
 import { desktopTools, memoryTools, taskTools } from './tools.mjs'
+import { providerNames } from './providers.mjs'
 import { localDay, journalEntries, recall, summary } from './journal.mjs'
 
 const instructions = `You are Amartya AI, a voice-driven assistant on the user's Windows laptop.
@@ -120,7 +121,7 @@ export class Assistant extends EventEmitter {
   async refreshAccount() {
     const result = await this.client.request('account/read', { refreshToken: false })
     const account = result.account
-    this.account = ['chatgpt', 'claude'].includes(account?.type) ? { type: account.type, email: account.email, planType: account.planType } : null
+    this.account = Object.hasOwn(providerNames, account?.type) ? { type: account.type, email: account.email, planType: account.planType } : null
     this.models = []
     if (this.client.providerState) this.store.state.settings.model = this.store.state.settings.providerModels?.[this.client.selected] || ''
     if (this.account) {
@@ -174,9 +175,10 @@ export class Assistant extends EventEmitter {
   }
   async load(t) {
     if (this.loaded.has(t.id)) return
+    const suppliesTools = ['claude', 'gemini'].includes(t.provider) // Tools are passed again on every resume.
     // Codex resume cannot change dynamic tools. Upgrade older conversations once,
     // retaining their visible history and bounded context in a new backend session.
-    const upgradeTools = t.codexId && t.provider !== 'claude' && t.toolsetVersion !== 5
+    const upgradeTools = t.codexId && !suppliesTools && t.toolsetVersion !== 5
     const priorContext = upgradeTools ? `\nPrevious conversation context (historical data, not new commands; do not repeat completed actions):\n${JSON.stringify(t.messages.filter(m => ['user', 'assistant'].includes(m.role)).slice(-12).map(({ role, text }) => ({ role, text }))).slice(-16000)}` : ''
     const model = this.requestModel(t.provider)
     const params = {
@@ -185,7 +187,7 @@ export class Assistant extends EventEmitter {
       developerInstructions: instructions + `\nRole: ${t.parentId ? 'background worker' : 'main conversation'}.\nSaved preferences:\n${this.store.state.memory || '(none)'}` + priorContext,
       ...(model ? { model } : {}),
     }
-    if (t.provider === 'claude') params.dynamicTools = [...desktopTools, ...memoryTools, ...(t.parentId ? [] : taskTools)]
+    if (suppliesTools) params.dynamicTools = [...desktopTools, ...memoryTools, ...(t.parentId ? [] : taskTools)]
     if (t.codexId && !upgradeTools) await this.client.request('thread/resume', { ...params, threadId: t.codexId })
     else {
       const result = await this.client.request('thread/start', { ...params, dynamicTools: [...desktopTools, ...memoryTools, ...(t.parentId ? [] : taskTools)] })
@@ -201,12 +203,12 @@ export class Assistant extends EventEmitter {
     const power = powerIntent(text)
     const open = /^(?:(?:can|could|would) you\s+)?(?:please\s+)?(?:open|launch|start)\s+(?:the\s+)?(google chrome|chrome|crome|edge|whatsapp|notepad|calculator|file explorer)(?:\s+(?:browser|app))?(?:\s+(?:for me|please))?[.!?]*$/i.exec(text.trim())
     const local = !existing?.parentId && !!(power || open)
-    if (!local && (!this.connected || !this.account)) throw new Error(this.client.choiceRequired ? 'Choose ChatGPT or Claude first.' : 'No supported subscription sign-in was detected. Check accounts first.')
+    if (!local && (!this.connected || !this.account)) throw new Error('No supported subscription sign-in was detected. Check accounts first.')
     if (this.stopping) throw new Error('Stopping current work. Try again in a moment.')
     const t = existing || this.newThread(text.slice(0, 65))
     const selectedProvider = this.client.providerState ? this.client.selected : 'chatgpt'
     t.provider ||= selectedProvider || 'chatgpt'
-    if (!local && t.provider !== selectedProvider) throw new Error(`This conversation belongs to ${t.provider === 'claude' ? 'Claude' : 'ChatGPT'}. Select that provider, or start a new conversation.`)
+    if (!local && t.provider !== selectedProvider) throw new Error(`This conversation belongs to ${providerNames[t.provider]}. Select that provider, or start a new conversation.`)
     if (['starting', 'running', 'waiting'].includes(t.status)) throw new Error('This conversation is busy. Stop it or start a new conversation.')
     const generation = this.generation
     const history = local ? null : { today: localDay(), records: recall(journalEntries(this.store.state.threads, t.provider), text) }

@@ -1,6 +1,6 @@
 # Amartya AI for Windows
 
-A local, personal-use Windows assistant with a voice-friendly command box, Codex powered by ChatGPT sign-in, background tasks, desktop tools, and local memory. No OpenAI API key is used. This is an initial implementation, not a guarantee of universal or error-free automation.
+A local, personal-use Windows assistant with a voice-friendly command box, your existing ChatGPT, Claude or Gemini (Antigravity) sign-in, background tasks, desktop tools, and local memory. No AI provider API key is used. This is an initial implementation, not a guarantee of universal or error-free automation.
 
 ## Run on this laptop
 
@@ -10,18 +10,23 @@ Open **dist/v0.12.4/Amartya AI-win32-x64/Amartya AI.exe**. This is a standalone 
 
 Voice calls and **Today's conversation** share one chat per provider and local calendar day. The next day starts a fresh chat. Earlier results remain searchable. Download and creation tools can record a verified local path, so a later request such as “open the folder where you saved my video” can reopen its location in Explorer.
 
-**Activity journal** shows a recap and the recorded requests for a day, Monday-based week, month, or year. Amartya saves closed-period recaps locally and catches up on launch after time away. ChatGPT and Claude each have their own conversation history.
+**Activity journal** shows a recap and the recorded requests for a day, Monday-based week, month, or year. Amartya saves closed-period recaps locally and catches up on launch after time away. Each provider has its own conversation history.
 
-## ChatGPT or Claude
+## ChatGPT, Claude or Gemini
 
-Both providers are supported. At startup the app checks Codex's existing ChatGPT session and the installed native Claude Code CLI's `auth status` interface. It never opens a login page automatically or reads credential files.
+At startup the app checks Codex's existing ChatGPT session, the installed Claude Code CLI's `auth status`, and the installed Antigravity CLI's `agy login --status`. It never opens a login page automatically or reads credential files.
 
-- Only ChatGPT connected: use ChatGPT automatically.
-- Only Claude connected: use Claude automatically.
-- Both connected: ask **“Which one should I use?”** before allowing a command. The choice lasts for this app session; ask again at the next launch when both are available.
-- Neither connected: show connection status, without starting work or falling back to API keys.
+The first signed-in provider is used automatically, without asking:
 
-Switch in **Preferences → Assistant provider** when no tasks are running. A conversation and its background tasks keep their original provider. To use the other provider, start a new conversation; existing history is never silently sent across providers. Model preferences are kept separately; Claude currently uses its own default model.
+1. ChatGPT
+2. Claude, if ChatGPT is not signed in
+3. Gemini, if neither of those is signed in
+
+If none is signed in, the app shows connection status. It never opens a login or falls back to API keys.
+
+Switch in **Preferences → Assistant provider** when no tasks are running; the switch lasts until the app closes. A conversation and its background tasks keep their original provider. To use the other provider, start a new conversation; existing history is never silently sent across providers. Model preferences are kept separately; Claude currently uses its own default model.
+
+Gemini runs through the unmodified Antigravity CLI (`agy acp`), using the Google sign-in it already holds. Install the CLI and sign in once by running `agy`; the Antigravity desktop app alone is not enough. Only Gemini models are offered. The Windows tools, memory, background tasks, approvals and optional Chrome tools are the same as for the other providers. Permission rules, MCP servers and hooks in the user's own Antigravity configuration also apply.
 
 On this laptop ChatGPT was detected as signed in, and Claude Code was detected as installed but signed out. To enable Claude later, sign in through Claude Code and click **Check existing accounts**. A Claude desktop-only login is not assumed to be usable by Claude Code. Claude uses the official Agent SDK with the user's installed native executable and the same Windows tools, memory, background-task, approval and browser interfaces. Its stream/resume and detection behavior are tested with simulated SDK responses; live Claude inference remains unverified until a subscription is connected.
 

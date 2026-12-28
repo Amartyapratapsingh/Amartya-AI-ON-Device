@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { providerNames } from './providers.mjs'
 import { journalEntries, localDay, periodKey, summary } from './journal.mjs'
 
 export class Store {
@@ -29,7 +30,7 @@ export class Store {
     const today = localDay(now)
     if (!force && this.archiveDay === today) return
     const reports = {}
-    for (const provider of ['chatgpt', 'claude']) {
+    for (const provider of Object.keys(providerNames)) {
       const entries = journalEntries(this.state.threads, provider)
       reports[provider] = {}
       for (const period of ['day', 'week', 'month', 'year']) {
