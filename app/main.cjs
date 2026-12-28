@@ -468,6 +468,7 @@ app.whenReady().then(async () => {
         }
         return { started: Boolean(login.authUrl) }
       }
+      case 'fast-help': return shell.openExternal('https://github.com/AliSharjeell/BUADive/releases')
       case 'browser-help': return shell.openExternal('https://github.com/microsoft/playwright/blob/main/packages/extension/README.md')
       default: throw new Error('Unknown action')
     }

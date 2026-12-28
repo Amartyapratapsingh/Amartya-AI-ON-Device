@@ -148,6 +148,8 @@ $('settings-button').onclick = () => {
   $('provider-setting').value = state.selectedProvider || ''
   for (const option of $('provider-setting').options) if (option.value) option.disabled = !state.providers?.[option.value]?.available
   $('provider-status').textContent = Object.entries(state.providers || {}).map(([name, status]) => `${providerNames[name]}: ${status.detail}`).join('\n')
+  $('fast-status').textContent = state.fastDesktop ? 'Fast desktop control is on (BUA Dive).' : 'Desktop control is at normal speed. Installing BUA Dive, a free app, makes it faster. It is found automatically.'
+  $('fast-help').hidden = !!state.fastDesktop
   $('speak-setting').checked = state.settings.speak ?? true
   $('wake-setting').checked = state.settings.wakeWord !== false
   invoke('wake-status').then(result => { $('wake-status').textContent = result?.enabled ? `Wake listener: ${result.status}. Say the name, wait for the voice panel, then speak your command.` : 'Wake listening is off.' }).catch(() => {})
@@ -162,6 +164,7 @@ $('settings-button').onclick = () => {
     $('handy-status').textContent = result?.installed ? 'Handy detected. Open it to choose your microphone, downloaded model, and recording shortcut.' : 'Handy was not found in the usual Windows folders. Any dictation app can still type into the command box.'
   }).catch(() => {})
 }
+$('fast-help').onclick = () => invoke('fast-help').catch(() => {})
 $('browser-help').onclick = () => invoke('browser-help').catch(() => {})
 let speechUsesLocal = false
 function speechMessage(text) {

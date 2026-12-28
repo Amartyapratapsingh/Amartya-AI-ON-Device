@@ -40,6 +40,12 @@ The app automatically reuses the supported Codex login cache (`CODEX_HOME`, or `
 
 Simple commands such as “open Chrome and open Instagram and watch reels” run immediately, without waiting for an AI reply. Everything else goes to the connected assistant, which takes several seconds per step.
 
+### Faster desktop control (optional)
+
+Install [BUA Dive](https://github.com/AliSharjeell/BUADive/releases), a free open-source Windows engine that works much like ChatGPT Skydive. Amartya finds it automatically at its normal install location; reopen the app after installing. Your existing ChatGPT, Claude or Gemini sign-in still does the thinking, so BUA Dive needs no login of its own. Several steps then run in one go, and each reply already includes the new screen, which saves time and tokens. BUA Dive shows its own confirmation before clicks on buttons such as Send, Buy or Delete. Without it, the built-in Windows tools are used.
+
+BUA Dive is a separate, very new project with an unsigned installer. It has not been tested with Amartya on a real Windows laptop yet.
+
 Start with “Open Notepad” or “List my open windows.” Desktop actions require an unlocked Windows session. Elevated apps and secure UAC dialogs can block input; this app does not bypass those restrictions.
 
 ## Requirements and development
