@@ -24,7 +24,7 @@ function engine(reply = () => ({ content: [{ type: 'text', text: 'e1 edit "ok" (
   const executable = join(mkdtempSync(join(tmpdir(), 'fast-')), 'buadive.exe')
   writeFileSync(executable, '')
   process.env.LOCALAPPDATA ||= tmpdir()
-  return { calls, window, fast: new FastDesktop({ executable, createTransport, settleMs: 0 }) }
+  return { calls, window, fast: new FastDesktop({ executable, createTransport }) }
 }
 
 test('steps run in order through the engine and return the new screen in one reply', async () => {
@@ -49,11 +49,11 @@ test('a failed or declined step stops the rest', async () => {
 })
 test('unsafe or unclear steps are refused before anything runs', async () => {
   for (const step of [{ action: 'click', id: 'e5', name: 'OK' }, { action: 'click', x: 1, y: 2 }, { action: 'click' }, { action: 'type_text', text: 'hi' }, { action: 'window', state: 'close', title: 'Notepad' }, { action: 'window', state: 'focus' }, { action: 'read_file', path: 'x' }, { action: 'constructor' },
-    { action: 'open_url', url: 'file:///c:/x' }, { action: 'open_app', app: 'Windows PowerShell' }, { action: 'open_app', app: 'notepad', args: 'x' }, { action: 'open_app', app: 'C:\\Windows\\System32\\cmd.exe' }, { action: 'open_app', app: 'python' }, { action: 'open_app', app: 'explorer' }, { action: 'type_text', name: 'Adresse', text: '\x01 JavaScript:alert(1)' }, { action: 'type_text', name: 'Adresse', text: 'ms-settings:x' },
+    { action: 'open_url', url: 'file:///c:/x' }, { action: 'open_app', app: 'Windows PowerShell' }, { action: 'open_app', app: 'notepad', args: 'x' }, { action: 'open_app', app: 'C:\\Windows\\System32\\cmd.exe' }, { action: 'open_app', app: 'python' }, { action: 'open_app', app: 'explorer' }, { action: 'type_text', name: 'Adresse', text: '\x01 JavaScript:alert(1)' }, { action: 'type_text', name: 'Adresse', text: 'javascript: alert(1)' }, { action: 'type_text', name: 'Adresse', text: 'ms-settings:x' },
     { action: 'type_text', name: 'Address and search bar', text: 'hi' }, { action: 'click', name: 'Search with Google or enter address' },
-    ...['win+r', 'ctrl+esc', 'Ctrl + Escape', 'ctrl+shift+esc', 'lwin', 'alt+space', 'alt+tab', 'ctrl+shift+i', 'ctrl+shift+j', 'ctrl+shift+c', 'f12', 'ctrl+l'].map(keys => ({ action: 'hotkey', keys })), null])
+    ...['win+r', 'ctrl+esc', 'Ctrl + Escape', 'ctrl+shift+esc', 'lwin', 'alt+space', 'alt+tab', 'ctrl+shift+i', 'ctrl+shift+j', 'ctrl+shift+c', 'f12', 'ctrl+l', 'ctrl+t', 'ctrl+n'].map(keys => ({ action: 'hotkey', keys })), null])
     assert.throws(() => engineStep(step), Error, JSON.stringify(step))
-  for (const keys of ['Ctrl+F', 'f', 'enter', 'escape', 'ctrl+shift+t', 'alt+left']) assert.equal(engineStep({ action: 'hotkey', keys }).tool, 'hotkey')
+  for (const keys of ['Ctrl+F', 'f', 'enter', 'escape', 'alt+left']) assert.equal(engineStep({ action: 'hotkey', keys }).tool, 'hotkey')
   for (const text of ['Note: buy milk', 'https://x.com', 'hello']) assert.equal(engineStep({ action: 'type_text', name: 'Message', text }).args.text, text)
   const { calls, fast } = engine()
   await assert.rejects(fast.run('desktop_steps', { steps: [{ action: 'click', name: 'OK' }, { action: 'hotkey', keys: 'Win+R' }] }), /shortcut is not allowed/)
@@ -71,17 +71,18 @@ test('input never reaches terminals, Start, or File Explorer', async () => {
   }
 })
 test('input goes only to the window last shown, and typing only to a field that exists', async () => {
-  let screen = 'e1 edit "Find" (5,5)', fail = false
-  const { calls, window, fast } = engine(({ name }) => ({ isError: fail && name === 'desktop_act', content: [{ type: 'text', text: screen }] }))
+  let screen = 'e1 edit "Find" (5,5)'
+  const { calls, window, fast } = engine(() => ({ content: [{ type: 'text', text: screen }] }))
   const acts = () => calls.filter(c => c.name === 'desktop_act').length
   const click = { steps: [{ action: 'click', name: 'A' }] }
-  assert.match((await fast.run('desktop_steps', click)).text, /not the one last shown/) // Nothing shown yet.
+  assert.match((await fast.run('desktop_steps', click)).text, /has not been shown yet/) // Nothing shown yet.
   assert.equal((await fast.run('desktop_steps', click)).ok, true) // That reply showed the screen.
   window.hwnd = 2
   assert.equal((await fast.run('desktop_steps', click)).ok, false)
   assert.equal(acts(), 1)
-  window.hwnd = 3 // A step that opens a page makes its window the target.
-  assert.equal((await fast.run('desktop_steps', { steps: [{ action: 'open_url', url: 'https://x.com' }, ...click.steps] })).ok, true)
+  // Whatever a step opens or switches to must be shown before it gets input.
+  assert.equal((await fast.run('desktop_steps', { steps: [{ action: 'open_url', url: 'https://x.com' }, { action: 'wait', ms: 50 }, ...click.steps] })).ok, false)
+  assert.equal(acts(), 3)
   const type = async name => (await fast.run('desktop_steps', { steps: [{ action: 'type_text', name, text: 'hi' }] })).text
   assert.match(await type('Search'), /No text field/)
   assert.match(await type('Fin'), /No text field/) // Part of a name is not enough.
@@ -89,12 +90,8 @@ test('input goes only to the window last shown, and typing only to a field that 
   screen = 'e1 edit "Find" (5,5)\ne2 edit "Find" (9,9)'; assert.match(await type('Find'), /More than one/)
   assert.equal(acts(), 3)
   screen = '[MENU] e1 edit "Find" (5,5)'; await type('Find'); assert.equal(acts(), 4)
-  // Opening something else than asked, or failing to open it, leaves no window to type into.
-  const open = app => fast.run('desktop_steps', { steps: [{ action: 'open_app', app }, ...click.steps] })
-  assert.equal((await open('notepad')).ok, false); assert.equal(acts(), 5)
-  assert.equal((await open('chrome')).ok, true); assert.equal(acts(), 7)
-  assert.equal((await fast.run('desktop_steps', { steps: [{ action: 'switch_tab', title: 'WhatsApp' }, ...click.steps] })).ok, false); assert.equal(acts(), 8)
-  fail = true; await fast.run('desktop_steps', { steps: [{ action: 'open_app', app: 'chrome' }] }); assert.equal(acts(), 9)
+  screen = 'e1 edit "Adresse" val="example.com/a" (5,5)'; assert.match(await type('Adresse'), /holds a web address/)
+  assert.equal(acts(), 4)
   fast.stop()
 })
 test('Stop ends the remaining steps, and the engine reconnects for the next request', async () => {
@@ -104,6 +101,7 @@ test('Stop ends the remaining steps, and the engine reconnects for the next requ
   await desktop.execute('desktop_screen', {}, 'a'); calls.length = 0
   await assert.rejects(desktop.execute('desktop_steps', { steps: [{ action: 'click', name: 'A' }, { action: 'click', name: 'B' }] }, 'a'))
   assert.equal(calls.length, 1)
+  assert.equal(fast.connection, null) // Stop must not start the engine again.
   assert.equal((await desktop.execute('desktop_screen', {}, 'a')).success, true)
   desktop.stop()
 })

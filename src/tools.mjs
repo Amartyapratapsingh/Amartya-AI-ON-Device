@@ -60,8 +60,9 @@ export class WindowsTools {
     const contentItems = [{ type: 'inputText', text: JSON.stringify(result) }]
     // Include the new screen, so the assistant can go on without another round trip.
     if (name === 'windows_open' && this.fast.available) try {
-      if (args.url) await this.fast.call('desktop_act', { tool: 'wait', args: { ms: 700 } })
-      contentItems.push({ type: 'inputText', text: `Screen now:\n${(await this.fast.look()).text}` })
+      const live = () => generation === this.generation
+      if (args.url) await this.fast.call('desktop_act', { tool: 'wait', args: { ms: 700 } }, live)
+      contentItems.push({ type: 'inputText', text: `Screen now:\n${(await this.fast.look(live)).text}` })
     } catch {}
     if (generation !== this.generation) throw new Error('Stopped by user.')
     return { contentItems, success: true }
