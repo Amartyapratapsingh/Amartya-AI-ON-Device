@@ -158,10 +158,13 @@ export class GeminiClient extends EventEmitter {
     }
   }
   async permission(t, { id, params }) {
-    const { name, title, rawInput } = params.toolCall
+    const { name, kind, title, rawInput } = params.toolCall
     let accept = name === 'call_mcp_tool' && OWN_SERVERS.includes(rawInput?.ServerName)
     if (t?.turnId && !accept) {
-      const answer = await this.ask('item/commandExecution/requestApproval', { threadId: t.id, turnId: t.turnId, command: [title, rawInput && JSON.stringify(rawInput, null, 2)].filter(Boolean).join('\n'), reason: 'Gemini requests permission for this operation.' }, t.abort.signal).catch(() => null)
+      // "Approve task" covers commands and file edits only. Without a turnId the request
+      // cannot match that grant, so other tools (e.g. the user's own MCP servers) always ask.
+      const taskScoped = name === 'run_command' || (kind === 'edit' && name !== 'call_mcp_tool')
+      const answer = await this.ask('item/commandExecution/requestApproval', { threadId: t.id, ...(taskScoped ? { turnId: t.turnId } : {}), command: [title, rawInput && JSON.stringify(rawInput, null, 2)].filter(Boolean).join('\n'), reason: 'Gemini requests permission for this operation.' }, t.abort.signal).catch(() => null)
       accept = answer?.decision === 'accept'
       t.declined = !accept
     }

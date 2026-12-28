@@ -11,6 +11,7 @@ import { ClaudeClient, subscriptionAccount, subscriptionEnvironment } from '../s
 import { GeminiClient, antigravityAccount, antigravityEnvironment } from '../src/gemini.mjs'
 import { Assistant } from '../src/assistant.mjs'
 import { Store } from '../src/store.mjs'
+import voicePrompts from '../src/voice-question.cjs'
 
 class FakeClient extends EventEmitter {
   constructor(provider, available) { super(); Object.assign(this, { provider, available }); this.calls = []; this.replies = [] }
@@ -149,6 +150,9 @@ test('Gemini streams a reply, runs app tools without prompting, and asks before 
     assert.equal(events.find(e => e.method === 'item/agentMessage/delta').params.delta, 'Done.')
     assert.equal(sent.find(m => m.method === 'session/set_model').params.modelId, 'gemini-x')
     assert.deepEqual(['own', 'shell', 'foreign'].map(id => sent.find(m => m.id === id).result.outcome.optionId), ['yes', 'no', 'no'])
+    const grantable = text => !!voicePrompts.taskApprovalKey(asked.find(r => r.params.command?.includes(text)))
+    assert.equal(grantable('del x'), true)
+    assert.equal(grantable('other'), false, 'a foreign MCP call must still ask after Approve task')
     assert.deepEqual(asked.map(r => r.method).sort(), ['item/commandExecution/requestApproval', 'item/commandExecution/requestApproval', 'item/tool/call'])
   } finally { c.stop() }
 })
