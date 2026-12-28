@@ -7,15 +7,18 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 // MCP server. Never use `buadive run` here: it performs Send/Buy/Delete clicks without asking,
 // while the MCP server shows its own confirmation first.
 const str = { type: 'string' }, bool = { type: 'boolean' }, num = { type: 'integer' }
-const required = { open_url: 'url', open_app: 'app', switch_tab: 'title', window: 'state', click: 'name', toggle: 'name', select: 'name', expand: 'name', type_text: 'text', hotkey: 'keys', scroll: 'direction', wait: null }
+const required = { open_url: 'url', open_app: 'app', switch_tab: 'title', window: 'title', click: 'name', toggle: 'name', select: 'name', expand: 'name', type_text: 'text', hotkey: 'keys', scroll: 'direction', wait: null }
+
+// No 'close': windows_close checks the exact window, process and pid first.
+const windowStates = ['focus', 'minimize', 'maximize', 'restore']
 
 export const fastTools = [
   { type: 'function', name: 'desktop_screen', description: 'Read the active window as a short list of open windows, tabs and named controls. Fast and uses few tokens.', inputSchema: { type: 'object', properties: {}, required: [], additionalProperties: false } },
   { type: 'function', name: 'desktop_steps', description: `Fast desktop control. Runs up to 12 steps in order, stops at the first failure, and returns each result plus the new screen, so do not read the screen again afterwards. Put every step you are sure of in one call.
-Steps: open_url{url} (user's browser), open_app{app}, switch_tab{title}, window{state,title}, click{name,double,right}, toggle/select/expand{name}, type_text{text,name,clear,press_enter}, hotkey{keys, e.g. "ctrl+l"}, scroll{direction,amount}, wait{wait_for or wait_gone text, ms}.
-name is the control's exact visible text from the last screen. Direct URLs are fastest: https://www.youtube.com/results?search_query=QUERY, https://www.google.com/search?q=QUERY.`,
+Steps: open_url{url} (user's browser), open_app{app}, switch_tab{title}, window{state,title} (use windows_close to close), click{name,double,right}, toggle/select/expand{name}, type_text{text,name,clear,press_enter}, hotkey{keys, e.g. "ctrl+l"}, scroll{direction,amount}, wait{wait_for or wait_gone text, ms}.
+name is the control's exact visible text from the last screen, and type_text needs it too. Input stops if another window comes to the front. Direct URLs are fastest: https://www.youtube.com/results?search_query=QUERY, https://www.google.com/search?q=QUERY.`,
     inputSchema: { type: 'object', properties: { steps: { type: 'array', minItems: 1, maxItems: 12, items: { type: 'object', additionalProperties: false, required: ['action'], properties: {
-      action: { type: 'string', enum: Object.keys(required) }, url: str, app: str, title: str, state: { type: 'string', enum: ['focus', 'minimize', 'maximize', 'restore', 'close'] },
+      action: { type: 'string', enum: Object.keys(required) }, url: str, app: str, title: str, state: { type: 'string', enum: windowStates },
       name: str, text: str, clear: bool, press_enter: bool, double: bool, right: bool, keys: str, direction: { type: 'string', enum: ['up', 'down', 'left', 'right'] }, amount: num, wait_for: str, wait_gone: str, ms: num,
     } } } }, required: ['steps'], additionalProperties: false } },
 ]
@@ -26,6 +29,7 @@ const safeKeys = /^(?:(?:(?:ctrl|shift)\+){0,2}(?:[a-z0-9]|enter|tab|space|backs
 // Start, Search, terminals and script hosts, which can also be reached by clicking.
 const blockedWindows = /^(?:startmenuexperiencehost|searchhost|searchapp|searchui|shellexperiencehost|cmd|conhost|openconsole|windowsterminal|wt|powershell|powershell_ise|pwsh|bash|wsl|wslhost|mintty|python|pythonw|node|wscript|cscript|mshta|mmc|regedit|taskmgr|code)$/
 
+const moves = new Set(['open_url', 'open_app', 'switch_tab', 'window_control'])
 const allowed = new Set(['action', ...Object.keys(fastTools[1].inputSchema.properties.steps.items.properties)])
 // Turn one step into an engine call. The model's arguments are untrusted, so check them here too.
 export function engineStep(step) {
@@ -36,11 +40,13 @@ export function engineStep(step) {
   // Element ids are renumbered on every read, and ids or coordinates would also skip the
   // engine's name-based confirmation for Send, Buy and Delete.
   for (const key of Object.keys(args)) if (!allowed.has(key)) throw new Error(`${action} does not accept ${key}. Use the control's visible name.`)
+  if (action === 'type_text' && !args.name?.trim?.()) throw new Error('type_text needs the name of the text field.')
+  if (action === 'window' && !windowStates.includes(args.state)) throw new Error('Unknown window state. Use windows_close to close a window.')
   if (action === 'open_url' && !/^https?:\/\//i.test(args.url)) throw new Error('Only HTTP(S) URLs are allowed.')
   if (action === 'open_app' && !safeApps.has(args.app.trim().toLowerCase())) throw new Error('This app is not on the fast tool\'s list. Ask the user to open it.')
   if (action === 'hotkey' && !safeKeys.test(args.keys = args.keys.toLowerCase().replace(/\s+/g, ''))) throw new Error('This shortcut is not allowed.')
   if (action === 'switch_tab') return { tool: action, args: { target: args.title } }
-  if (action === 'window') return { tool: 'window_control', args: { action: args.state, title: args.title || '' } }
+  if (action === 'window') return { tool: 'window_control', args: { action: args.state, title: args.title } }
   if (action === 'wait') return { tool: action, args: { ...args, ms: Math.min(Math.max(args.ms || 2000, 50), 10000) } }
   return { tool: action, args }
 }
@@ -66,17 +72,34 @@ export class FastDesktop {
     const result = await client.callTool({ name, arguments: args }, undefined, { timeout: 120000 })
     return { ok: !result.isError, text: (result.content || []).map(item => item.text || '').join('\n').slice(0, 24000) }
   }
+  async foreground() {
+    try {
+      const { hwnd, process_name } = JSON.parse((await this.call('desktop_status')).text).foreground
+      return { hwnd: String(hwnd || ''), process: process_name.toLowerCase().replace(/\.exe$/, '') }
+    } catch { return {} }
+  }
+  // Read the screen and remember which window the assistant was shown.
+  async look() {
+    const before = await this.foreground()
+    const screen = await this.call('desktop_observe')
+    this.target = before.hwnd && before.hwnd === (await this.foreground()).hwnd ? before.hwnd : null
+    return screen
+  }
   // Checked right before each input, because an earlier step can change the active window.
   async checkWindow({ tool, args }) {
-    if (['open_url', 'open_app', 'switch_tab', 'window_control', 'wait', 'scroll'].includes(tool)) return
-    let process
-    try { process = JSON.parse((await this.call('desktop_status')).text).foreground.process_name.toLowerCase().replace(/\.exe$/, '') } catch {}
-    if (!process) return 'The active window could not be checked, so nothing was sent.'
+    if (moves.has(tool)) { this.target = 'next'; return } // The window it brings up becomes the target.
+    if (tool === 'wait' || tool === 'scroll') return
+    const { hwnd, process } = await this.foreground()
+    if (!process || !hwnd) return 'The active window could not be checked, so nothing was sent.'
+    if (this.target === 'next') this.target = hwnd
+    if (this.target !== hwnd) return 'The active window is not the one last shown, so nothing was sent. Check the screen below and continue from there.'
     // File Explorer's address bar and the Run dialog both start programs from typed text.
     if (blockedWindows.test(process) || (process === 'explorer' && (tool === 'type_text' || /enter$/.test(args.keys)))) return `Input to ${process} is not allowed with this tool.`
+    // The engine types at the current focus when it cannot find the field, so find it first.
+    if (tool === 'type_text' && !(await this.call('desktop_observe')).text.toLowerCase().includes(args.name.trim().toLowerCase().slice(0, 60))) return `There is no "${args.name}" field in the active window, so nothing was typed.`
   }
   async run(name, args, active = () => true) {
-    if (name === 'desktop_screen') return this.call('desktop_observe')
+    if (name === 'desktop_screen') return this.look()
     if (!Array.isArray(args.steps) || !args.steps.length || args.steps.length > 12) throw new Error('Use 1 to 12 steps.')
     const steps = args.steps.map(engineStep) // Check every step before doing any.
     const lines = []
@@ -90,11 +113,11 @@ export class FastDesktop {
       if (!result.ok) { ok = false; lines.push(`Steps after ${index + 1} were not run.`); break }
     }
     if (!active()) throw new Error('Stopped by user.')
-    return { ok, text: `${lines.join('\n')}\n\nScreen now:\n${(await this.call('desktop_observe')).text}` }
+    return { ok, text: `${lines.join('\n')}\n\nScreen now:\n${(await this.look()).text}` }
   }
   stop() {
     const { transport } = this
-    this.connection = this.transport = null
+    this.connection = this.transport = this.target = null
     if (transport?.pid) try { process.kill(transport.pid) } catch {} // close() alone waits for the current step.
     void transport?.close().catch(() => {})
   }
