@@ -49,7 +49,8 @@ export function engineStep(step) {
   // engine's name-based confirmation for Send, Buy and Delete.
   for (const key of Object.keys(args)) if (!allowed.has(key)) throw new Error(`${action} does not accept ${key}. Use the control's visible name.`)
   if (action === 'type_text' && !args.name?.trim?.()) throw new Error('type_text needs the name of the text field.')
-  if (action === 'type_text' && /^\s*(?:javascript|data|file|view-source|chrome|edge|about):/i.test(args.text)) throw new Error('This text cannot be typed with this tool.')
+  // Address bars have other names in other languages, so refuse javascript:, file: and similar anywhere.
+  if (action === 'type_text' && /^[\s\x00-\x1f]*(?!https?:)[a-z][a-z0-9+.-]*:\S/i.test(args.text)) throw new Error('This text cannot be typed with this tool.')
   if (addressBar.test(args.name || '')) throw new Error('Use open_url instead of the address bar.')
   if (action === 'window' && !windowStates.includes(args.state)) throw new Error('Unknown window state. Use windows_close to close a window.')
   if (action === 'open_url' && !/^https?:\/\//i.test(args.url)) throw new Error('Only HTTP(S) URLs are allowed.')

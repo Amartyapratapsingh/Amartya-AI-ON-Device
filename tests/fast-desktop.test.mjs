@@ -49,11 +49,12 @@ test('a failed or declined step stops the rest', async () => {
 })
 test('unsafe or unclear steps are refused before anything runs', async () => {
   for (const step of [{ action: 'click', id: 'e5', name: 'OK' }, { action: 'click', x: 1, y: 2 }, { action: 'click' }, { action: 'type_text', text: 'hi' }, { action: 'window', state: 'close', title: 'Notepad' }, { action: 'window', state: 'focus' }, { action: 'read_file', path: 'x' }, { action: 'constructor' },
-    { action: 'open_url', url: 'file:///c:/x' }, { action: 'open_app', app: 'Windows PowerShell' }, { action: 'open_app', app: 'notepad', args: 'x' }, { action: 'open_app', app: 'C:\\Windows\\System32\\cmd.exe' }, { action: 'open_app', app: 'python' }, { action: 'open_app', app: 'explorer' }, { action: 'type_text', name: 'Address', text: 'javascript:alert(1)' },
+    { action: 'open_url', url: 'file:///c:/x' }, { action: 'open_app', app: 'Windows PowerShell' }, { action: 'open_app', app: 'notepad', args: 'x' }, { action: 'open_app', app: 'C:\\Windows\\System32\\cmd.exe' }, { action: 'open_app', app: 'python' }, { action: 'open_app', app: 'explorer' }, { action: 'type_text', name: 'Adresse', text: '\x01 JavaScript:alert(1)' }, { action: 'type_text', name: 'Adresse', text: 'ms-settings:x' },
     { action: 'type_text', name: 'Address and search bar', text: 'hi' }, { action: 'click', name: 'Search with Google or enter address' },
     ...['win+r', 'ctrl+esc', 'Ctrl + Escape', 'ctrl+shift+esc', 'lwin', 'alt+space', 'alt+tab', 'ctrl+shift+i', 'ctrl+shift+j', 'ctrl+shift+c', 'f12', 'ctrl+l'].map(keys => ({ action: 'hotkey', keys })), null])
     assert.throws(() => engineStep(step), Error, JSON.stringify(step))
   for (const keys of ['Ctrl+F', 'f', 'enter', 'escape', 'ctrl+shift+t', 'alt+left']) assert.equal(engineStep({ action: 'hotkey', keys }).tool, 'hotkey')
+  for (const text of ['Note: buy milk', 'https://x.com', 'hello']) assert.equal(engineStep({ action: 'type_text', name: 'Message', text }).args.text, text)
   const { calls, fast } = engine()
   await assert.rejects(fast.run('desktop_steps', { steps: [{ action: 'click', name: 'OK' }, { action: 'hotkey', keys: 'Win+R' }] }), /shortcut is not allowed/)
   assert.equal(calls.length, 0)
