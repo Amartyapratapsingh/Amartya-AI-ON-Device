@@ -1,0 +1,24 @@
+name: Windows
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - run: npm ci
+      - run: npm run build:native
+      - run: native\bin\WindowsBridge.exe --self-test
+      - run: npm run check
+      - run: npm test
+      # Opens the real app with no account signed in, checks its windows, then quits.
+      - run: npm start
+        timeout-minutes: 3
+        env: { PERSONAL_AI_SMOKE: '1' }
+      - run: type .local\smoke\result.json

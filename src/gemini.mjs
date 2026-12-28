@@ -34,7 +34,7 @@ function runCli(executable, args) {
 }
 function findExecutable() {
   const name = process.platform === 'win32' ? 'agy.exe' : 'agy'
-  return [join(process.env.LOCALAPPDATA || '', 'agy', 'bin'), ...(process.env.PATH || '').split(delimiter)].map(dir => join(dir, name)).find(existsSync)
+  return [process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, 'agy', 'bin'), ...(process.env.PATH || '').split(delimiter)].filter(Boolean).map(dir => join(dir, name)).find(existsSync)
 }
 
 export class GeminiClient extends EventEmitter {
@@ -122,9 +122,11 @@ export class GeminiClient extends EventEmitter {
     })
     t.sessionId ||= session.sessionId
     t.id = `gemini:${t.sessionId}`
-    // Antigravity also offers other vendors' models; this provider is Gemini only.
+    // Prefer a fast model: Antigravity's own default took about twice as long for desktop
+    // commands. It also offers other vendors' models; this provider is Gemini only.
+    const ids = (session.models?.availableModels || []).map(m => m.modelId).filter(id => id.startsWith('gemini-'))
     t.model = session.models?.currentModelId
-    t.fallback = session.models?.availableModels.find(m => m.modelId.startsWith('gemini-'))?.modelId
+    t.automatic = ids.find(id => id === 'gemini-helium-low') || ids.find(id => id.endsWith('-low')) || ids[0]
     this.threads.set(t.id, t)
     return { thread: { id: t.id } }
   }
@@ -133,7 +135,7 @@ export class GeminiClient extends EventEmitter {
     let status = 'failed', error
     this.notify('turn/started', { threadId, turn: { id: turnId } })
     try {
-      const model = params.model || (t.model?.startsWith('gemini-') ? t.model : t.fallback)
+      const model = params.model || t.automatic
       if (model && model !== t.model) { await this.call('session/set_model', { sessionId: t.sessionId, modelId: model }); t.model = model }
       if (!t.abort.signal.aborted) {
         const { stopReason } = await this.call('session/prompt', { sessionId: t.sessionId, prompt: params.input.map(i => ({ type: 'text', text: i.text || '' })) })

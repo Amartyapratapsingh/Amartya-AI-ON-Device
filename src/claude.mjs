@@ -100,7 +100,7 @@ export class ClaudeClient extends EventEmitter {
       if (this.options.browser) mcpServers.chrome = { command: this.options.nodePath, args: [join(this.root, 'node_modules/@playwright/mcp/cli.js'), '--extension'], env: this.options.nodeIsElectron ? { ELECTRON_RUN_AS_NODE: '1' } : {} }
       const options = {
         cwd: t.params.cwd, pathToClaudeCodeExecutable: this.executable,
-        env: subscriptionEnvironment(), permissionMode: 'default', abortController: t.abort,
+        env: subscriptionEnvironment(), permissionMode: 'default', effort: 'low', abortController: t.abort,
         ...(t.resume ? { resume: t.sessionId } : { sessionId: t.sessionId }),
         systemPrompt: { type: 'preset', preset: 'claude_code', append: t.params.developerInstructions },
         mcpServers, mcpServersDelivery: 'argv', strictMcpConfig: true,

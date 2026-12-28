@@ -9,7 +9,7 @@ import { CodexClient } from '../src/codex.mjs'
 import { Assistant } from '../src/assistant.mjs'
 import { WindowsTools, desktopTools } from '../src/tools.mjs'
 import { Store } from '../src/store.mjs'
-import { powerIntent, runPower, listFolder } from '../src/windows-system.mjs'
+import { openIntent, powerIntent, runPower, listFolder } from '../src/windows-system.mjs'
 import prompts from '../src/voice-question.cjs'
 
 function fixture() {
@@ -258,6 +258,25 @@ test('simple launch is executed locally without a provider turn', async () => {
   const t=a.thread(await a.send({text:'Open the Chrome browser.'}))
   assert.equal(t.status,'done')
   assert.equal(t.messages.at(-1).text,'Chrome is open.')
+})
+
+test('plain open commands run at once; anything not fully understood goes to the assistant', async () => {
+  const reels = 'https://www.instagram.com/reels/'
+  for (const text of ['open chrome and open instagram in that and watch reels', 'Open Chrome, open Instagram and watch reels.', 'can you open instagram reels in chrome please', 'watch reels on instagram'])
+    assert.equal(openIntent(text)?.url, reels, text)
+  assert.deepEqual(openIntent('Open the Chrome browser.'), { app: 'chrome' })
+  assert.equal(openIntent('open file explorer').app, 'explorer')
+  assert.equal(openIntent('open youtube in edge').app, 'edge')
+  for (const text of ['open instagram and message Rahul', 'open instagram and open youtube', 'open the instagram app', 'open chrome and open notepad', 'open notepad in chrome', 'watch netflix', 'do not open chrome', 'open constructor', 'open my bank website', 'how do I open chrome'])
+    assert.equal(openIntent(text), null, text)
+  const {assistant:a,client}=fixture()
+  client.request=()=>{throw Error('Unexpected provider call')}
+  a.desktop.execute=async (tool,args)=>{
+    assert.deepEqual([tool,args],['windows_open',{app:'chrome',url:reels}])
+    return {contentItems:[{text:JSON.stringify({foregroundVerified:true})}]}
+  }
+  const t=a.thread(await a.send({text:'open chrome and open instagram in that and watch reels'}))
+  assert.equal(t.messages.at(-1).text,'Opening Instagram Reels in Chrome.')
 })
 
 test('offline power confirmation survives a provider disconnect and rejects without executing', async () => {

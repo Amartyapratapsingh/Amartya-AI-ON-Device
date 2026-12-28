@@ -11,6 +11,50 @@ export function powerIntent(text) {
   return null
 }
 
+const apps = { chrome: 'chrome', 'google chrome': 'chrome', crome: 'chrome', edge: 'edge', 'microsoft edge': 'edge', whatsapp: 'whatsapp', notepad: 'notepad', calculator: 'calculator', 'file explorer': 'explorer' }
+const sites = [
+  [/^insta(?:gram)?$/, 'Instagram', 'https://www.instagram.com/'],
+  [/^(?:insta(?:gram)? )?reels(?: (?:on|in|from) insta(?:gram)?)?$/, 'Instagram Reels', 'https://www.instagram.com/reels/'],
+  [/^you ?tube$/, 'YouTube', 'https://www.youtube.com/'],
+  [/^(?:you ?tube )?shorts(?: (?:on|in|from) you ?tube)?$/, 'YouTube Shorts', 'https://www.youtube.com/shorts/'],
+  [/^gmail$/, 'Gmail', 'https://mail.google.com/'],
+  [/^google$/, 'Google', 'https://www.google.com/'],
+  [/^facebook$/, 'Facebook', 'https://www.facebook.com/'],
+  [/^(?:twitter|x)$/, 'X', 'https://x.com/'],
+  [/^linked ?in$/, 'LinkedIn', 'https://www.linkedin.com/'],
+  [/^git ?hub$/, 'GitHub', 'https://github.com/'],
+  [/^netflix$/, 'Netflix', 'https://www.netflix.com/'],
+]
+const isBrowser = app => app === 'chrome' || app === 'edge'
+
+// Recognize plain "open ..." commands so they run at once, without a model turn.
+// Every part must be understood; anything else returns null and goes to the assistant.
+export function openIntent(text) {
+  const clean = text.trim().toLowerCase().replace(/[.!?]+$/, '').replace(/^(?:hey )?amartya[, ]+/, '').replace(/^(?:can|could|would) you\s+/, '')
+  let app = null, site = null, browserNamed = false
+  for (const part of clean.split(/\s*(?:,|\b(?:and|then)\b)\s*/).filter(Boolean)) {
+    const match = /^(?:please\s+)?(open|launch|start|go to|visit|watch|play|scroll|show me)\s+(?:(?:the|some|my)\s+)?(.+?)(?:\s+(browser|app|website))?(?:\s+(?:in|on)\s+(?:that|it|there|(google chrome|chrome|crome|microsoft edge|edge)))?(?:\s+(?:for me|please))*$/.exec(part)
+    if (!match) return null
+    const [, verb, target, kind, within] = match
+    const named = Object.hasOwn(apps, target) ? apps[target] : null
+    const browser = within ? apps[within] : isBrowser(named) ? named : null
+    if (browser && app && app !== browser) return null
+    if (named) {
+      if (within || site || (app && app !== named) || !/^(?:open|launch|start)$/.test(verb)) return null
+      app = named
+    } else {
+      const found = sites.find(([pattern]) => pattern.test(target))
+      if (!found || kind === 'app' || (app && !isBrowser(app))) return null
+      if (/^(?:watch|play|scroll|show me)$/.test(verb) && !/Reels|Shorts/.test(found[1])) return null
+      if (site && !found[2].startsWith(site[2])) return null // Two different sites.
+      site = found
+    }
+    if (browser) { app = browser; browserNamed = true }
+  }
+  if (!app && !site) return null
+  return { app: app || 'chrome', ...(site ? { url: site[2], label: site[1], browserNamed } : {}) }
+}
+
 export async function runPower(action, run = execute) {
   if (!['shutdown', 'restart'].includes(action)) throw new Error('Unknown power action.')
   await run(join(process.env.SystemRoot, 'System32', 'shutdown.exe'), [action === 'restart' ? '/r' : '/s', '/t', '0'], { windowsHide: true })

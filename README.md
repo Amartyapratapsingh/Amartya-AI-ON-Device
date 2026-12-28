@@ -4,7 +4,7 @@ A local, personal-use Windows assistant with a voice-friendly command box, your 
 
 ## Run on this laptop
 
-Open **dist/v0.12.4/Amartya AI-win32-x64/Amartya AI.exe**. This is a standalone desktop application; keep its adjacent runtime files in the same folder. For development, double-click **Start Amartya AI.cmd** or run `npm start`.
+Open **dist/v0.12.4/Amartya AI-win32-x64/Amartya AI.exe**. This is a standalone desktop application; keep its adjacent runtime files in the same folder. For development, double-click **Start Amartya AI.cmd** or run `npm start`. The first start installs packages and builds the Windows helper, which needs Node 24 and the .NET 10 SDK.
 
 ## Daily conversations and activity
 
@@ -26,7 +26,7 @@ If none is signed in, the app shows connection status. It never opens a login or
 
 Switch in **Preferences → Assistant provider** when no tasks are running; the switch lasts until the app closes. A conversation and its background tasks keep their original provider. To use the other provider, start a new conversation; existing history is never silently sent across providers. Model preferences are kept separately; Claude currently uses its own default model.
 
-Gemini runs through the unmodified Antigravity CLI (`agy acp`), using the Google sign-in it already holds. Install the CLI and sign in once by running `agy`; the Antigravity desktop app alone is not enough. Only Gemini models are offered. The Windows tools, memory, background tasks, approvals and optional Chrome tools are the same as for the other providers. Permission rules, MCP servers and hooks in the user's own Antigravity configuration also apply.
+Gemini runs through the unmodified Antigravity CLI (`agy acp`), using the Google sign-in it already holds. Install the CLI and sign in once by running `agy`; the Antigravity desktop app alone is not enough. Only Gemini models are offered, with a fast one chosen automatically. The Windows tools, memory, background tasks, approvals and optional Chrome tools are the same as for the other providers. Permission rules, MCP servers and hooks in the user's own Antigravity configuration also apply.
 
 On this laptop ChatGPT was detected as signed in, and Claude Code was detected as installed but signed out. To enable Claude later, sign in through Claude Code and click **Check existing accounts**. A Claude desktop-only login is not assumed to be usable by Claude Code. Claude uses the official Agent SDK with the user's installed native executable and the same Windows tools, memory, background-task, approval and browser interfaces. Its stream/resume and detection behavior are tested with simulated SDK responses; live Claude inference remains unverified until a subscription is connected.
 
@@ -37,6 +37,8 @@ The app automatically reuses the supported Codex login cache (`CODEX_HOME`, or `
 - **Ctrl+Alt+Esc** or **Stop all:** interrupt active turns, stop native input helpers and speech. Already-completed actions cannot be undone by Stop.
 - Closing the window leaves the assistant in the system tray. Choose **Quit** from its tray menu to exit.
 - Enable Chrome in Preferences, install the linked official Playwright browser extension, then quit and reopen the app. The extension may ask to connect to a tab. It uses your real browser sessions.
+
+Simple commands such as “open Chrome and open Instagram and watch reels” run immediately, without waiting for an AI reply. Everything else goes to the connected assistant, which takes several seconds per step.
 
 Start with “Open Notepad” or “List my open windows.” Desktop actions require an unlocked Windows session. Elevated apps and secure UAC dialogs can block input; this app does not bypass those restrictions.
 
