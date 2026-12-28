@@ -49,7 +49,7 @@ test('a failed or declined step stops the rest', async () => {
 })
 test('unsafe or unclear steps are refused before anything runs', async () => {
   for (const step of [{ action: 'click', id: 'e5', name: 'OK' }, { action: 'click', x: 1, y: 2 }, { action: 'click' }, { action: 'type_text', text: 'hi' }, { action: 'window', state: 'close', title: 'Notepad' }, { action: 'window', state: 'focus' }, { action: 'read_file', path: 'x' }, { action: 'constructor' },
-    { action: 'open_url', url: 'file:///c:/x' }, { action: 'open_app', app: 'Windows PowerShell' }, { action: 'open_app', app: 'notepad', args: 'x' }, { action: 'open_app', app: 'C:\\Windows\\System32\\cmd.exe' }, { action: 'open_app', app: 'python' }, { action: 'open_app', app: 'explorer' }, { action: 'type_text', name: 'Adresse', text: '\x01 JavaScript:alert(1)' }, { action: 'type_text', name: 'Adresse', text: 'javascript: alert(1)' }, { action: 'type_text', name: 'Adresse', text: 'ms-settings:x' },
+    { action: 'open_url', url: 'file:///c:/x' }, { action: 'open_app', app: 'Windows PowerShell' }, { action: 'open_app', app: 'notepad', args: 'x' }, { action: 'open_app', app: 'C:\\Windows\\System32\\cmd.exe' }, { action: 'open_app', app: 'python' }, { action: 'open_app', app: 'explorer' }, { action: 'type_text', name: 'A', text: 'x', clear: 'false' }, { action: 'scroll', direction: 'down', amount: '3' }, { action: 'type_text', name: 'Adresse', text: '\x01 JavaScript:alert(1)' }, { action: 'type_text', name: 'Adresse', text: 'javascript: alert(1)' }, { action: 'type_text', name: 'Adresse', text: 'ms-settings:x' },
     { action: 'type_text', name: 'Address and search bar', text: 'hi' }, { action: 'click', name: 'Search with Google or enter address' },
     ...['win+r', 'ctrl+esc', 'Ctrl + Escape', 'ctrl+shift+esc', 'lwin', 'alt+space', 'alt+tab', 'ctrl+shift+i', 'ctrl+shift+j', 'ctrl+shift+c', 'f12', 'ctrl+l', 'ctrl+t', 'ctrl+n'].map(keys => ({ action: 'hotkey', keys })), null])
     assert.throws(() => engineStep(step), Error, JSON.stringify(step))
@@ -93,6 +93,7 @@ test('input goes only to the window last shown, and typing only to a field that 
   screen = 'e1 edit "Adresse" val="example.com/a" (5,5)'; assert.match(await type('Adresse'), /holds a web address/)
   screen = 'e1 edit "Adresse" val="localhost:80" *FOCUS* (5,5)'; assert.match(await type('Adresse'), /holds a web address/)
   screen = 'e1 edit "Adresse" val="javascript" *FOCUS* (5,5)'; assert.match(await type('Adresse', ':alert(1)'), /complete a script/)
+  screen = 'e1 edit "Adresse" val=":alert(1)" *FOCUS* (5,5)'; assert.match(await type('Adresse', 'javascript'), /complete a script/)
   assert.equal(acts(), 4)
   fast.stop()
 })
