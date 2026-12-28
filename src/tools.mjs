@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { FastDesktop, fastTools } from './fast-desktop.mjs'
 
 const str = { type: 'string' }
 const num = { type: 'integer' }
@@ -29,12 +30,18 @@ memoryTools.push(
 export const taskTools = [tool('start_task', 'Start a separate background task for substantial work and return its ID. Include complete instructions. The app reports completion to the user; only one task may control the desktop at a time.', { title: str, instructions: str }, ['title', 'instructions'])]
 
 export class WindowsTools {
-  constructor(root) { this.root = root; this.children = new Set(); this.captures = new Map(); this.owner = null; this.generation = 0 }
+  constructor(root, fast = new FastDesktop()) { this.root = root; this.fast = fast; this.children = new Set(); this.captures = new Map(); this.owner = null; this.generation = 0 }
   async execute(name, args, threadId) {
-    if (!desktopTools.some(t => t.name === name)) throw new Error('Unknown Windows tool')
+    const fast = this.fast.available && fastTools.some(t => t.name === name)
+    if (!fast && !desktopTools.some(t => t.name === name)) throw new Error('Unknown Windows tool')
     if (this.owner && this.owner !== threadId) throw new Error('Another task owns the desktop. Wait for it to finish; do not use shell tools to bypass this lock.')
     this.owner = threadId
     const generation = this.generation
+    if (fast) {
+      const { ok, text } = await this.fast.run(name, args, () => generation === this.generation)
+      if (generation !== this.generation) throw new Error('Stopped by user.')
+      return { contentItems: [{ type: 'inputText', text }], success: ok }
+    }
     if (name === 'windows_click') {
       const capture = this.captures.get(args.captureId)
       if (!capture || capture.threadId !== threadId || Date.now() - capture.at > 30000) throw new Error('Screenshot expired; take another screenshot.')
@@ -50,7 +57,15 @@ export class WindowsTools {
       for (const [id, c] of this.captures) if (Date.now() - c.at > 30000) this.captures.delete(id)
       return { contentItems: [{ type: 'inputText', text: JSON.stringify({ ...result, image: undefined, captureId }) }, { type: 'inputImage', imageUrl: result.image }], success: true }
     }
-    return { contentItems: [{ type: 'inputText', text: JSON.stringify(result) }], success: true }
+    const contentItems = [{ type: 'inputText', text: JSON.stringify(result) }]
+    // Include the new screen, so the assistant can go on without another round trip.
+    if (name === 'windows_open' && this.fast.available) try {
+      const live = () => generation === this.generation
+      if (args.url) await this.fast.call('desktop_act', { tool: 'wait', args: { ms: 700 } }, live)
+      contentItems.push({ type: 'inputText', text: `Screen now:\n${(await this.fast.look(live)).text}` })
+    } catch {}
+    if (generation !== this.generation) throw new Error('Stopped by user.')
+    return { contentItems, success: true }
   }
   run(payload) {
     return new Promise((resolve, reject) => {
@@ -70,5 +85,5 @@ export class WindowsTools {
     })
   }
   release(id) { if (this.owner === id) this.owner = null }
-  stop() { this.generation++; for (const child of this.children) child.kill(); this.children.clear(); this.captures.clear(); this.owner = null }
+  stop() { this.generation++; this.fast.stop(); for (const child of this.children) child.kill(); this.children.clear(); this.captures.clear(); this.owner = null }
 }

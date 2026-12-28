@@ -228,9 +228,9 @@ function icon() {
   return nativeImage.createFromBitmap(pixels, { width: 32, height: 32 })
 }
 app.whenReady().then(async () => {
-  const [{ CodexClient }, { Store }, { WindowsTools }, { Speech }, { Assistant }, { ClaudeClient }, { ProviderClient }] = await Promise.all([
+  const [{ CodexClient }, { Store }, { WindowsTools }, { Speech }, { Assistant }, { ClaudeClient }, { GeminiClient }, { ProviderClient }] = await Promise.all([
     import('../src/codex.mjs'), import('../src/store.mjs'), import('../src/tools.mjs'), import('../src/speech.mjs'), import('../src/assistant.mjs'),
-    import('../src/claude.mjs'), import('../src/providers.mjs'),
+    import('../src/claude.mjs'), import('../src/gemini.mjs'), import('../src/providers.mjs'),
   ])
   const dataDir = smoke ? path.join(root, '.local', 'smoke') : app.isPackaged ? app.getPath('userData') : path.join(root, '.local')
   const store = new Store(dataDir)
@@ -252,7 +252,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(dataDir, 'wake-status.json'), JSON.stringify({ status, updatedAt: new Date().toISOString() }))
     if (status === 'error') send('notice', 'Wake listening will retry automatically. Check your default microphone and Windows microphone permission if this continues.')
   })
-  const client = new ProviderClient({ chatgpt: new CodexClient({ root, dataDir }), claude: new ClaudeClient({ root }) })
+  const client = new ProviderClient({ chatgpt: new CodexClient({ root, dataDir }), claude: new ClaudeClient({ root }), gemini: new GeminiClient({ root }) })
   const { DeepgramVoice } = await import('../src/deepgram.mjs')
   const { LiveTranscript } = await import('../src/deepgram-live.mjs')
   const voice = new DeepgramVoice(dataDir, require('electron').safeStorage)
@@ -468,6 +468,7 @@ app.whenReady().then(async () => {
         }
         return { started: Boolean(login.authUrl) }
       }
+      case 'fast-help': return shell.openExternal('https://github.com/AliSharjeell/BUADive/releases')
       case 'browser-help': return shell.openExternal('https://github.com/microsoft/playwright/blob/main/packages/extension/README.md')
       default: throw new Error('Unknown action')
     }
@@ -567,8 +568,8 @@ app.whenReady().then(async () => {
     })()`)
     const providerChecks = await window.webContents.executeJavaScript(`(() => {
       const original = state;
-      render({ ...original, account: null, selectedProvider: null, providerChoiceRequired: true, providers: { chatgpt: { available: true }, claude: { available: true } } });
-      const result = { bothProviderDialog: document.getElementById('provider-dialog').open, sendBlockedUntilChoice: document.getElementById('send-button').disabled, choices: document.querySelectorAll('[data-provider]').length };
+      render({ ...original, account: { type: 'gemini' }, selectedProvider: 'gemini' });
+      const result = { geminiShown: document.getElementById('account-detail').textContent.startsWith('Gemini') };
       render(original);
       return result;
     })()`)

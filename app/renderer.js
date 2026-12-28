@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id)
 const api = window.personalAI
 let state = { threads: [], settings: {}, models: [], approvals: [] }, selected = null, sending = false
-let deferredProvider = false
+const providerNames = { chatgpt: 'ChatGPT', claude: 'Claude', gemini: 'Gemini' }
 const invoke = async (action, payload) => {
   if (!api) { notice('Visual preview only. Start the desktop app with npm start to connect ChatGPT.'); return }
   try { return await api.invoke(action, payload) } catch (e) { notice(e.message.replace(/^Error invoking remote method '[^']+': Error: /, '')); throw e }
@@ -20,14 +20,11 @@ function render(next) {
     return b
   }))
   $('account-dot').classList.toggle('connected', !!state.account)
-  const providerName = state.selectedProvider === 'claude' ? 'Claude' : 'ChatGPT'
-  $('account-name').textContent = state.account?.email || (state.providerChoiceRequired ? 'Choose your assistant' : 'No connected subscription')
-  $('account-detail').textContent = state.account ? `${providerName} · ${state.account.planType || 'subscription'}` : 'ChatGPT · Claude'
+  const providerName = providerNames[state.selectedProvider] || 'ChatGPT'
+  $('account-name').textContent = state.account?.email || 'No connected subscription'
+  $('account-detail').textContent = state.account ? `${providerName} · ${state.account.planType || 'subscription'}` : 'ChatGPT · Claude · Gemini'
   $('login-button').textContent = 'Check existing accounts ↻'
-  $('setup-note').textContent = state.account ? `Using your existing ${providerName} sign-in. Your plan’s usage limits apply.` : state.providerChoiceRequired ? 'Both are connected. Choose ChatGPT or Claude to begin.' : state.connected ? 'No supported sign-in found. Connect Codex or Claude Code, then check again.' : 'Checking your existing ChatGPT and Claude sign-ins…'
-  if (!state.providerChoiceRequired) deferredProvider = false
-  if (state.providerChoiceRequired && !deferredProvider && !$('provider-dialog').open) $('provider-dialog').showModal()
-  if (!state.providerChoiceRequired && $('provider-dialog').open) $('provider-dialog').close()
+  $('setup-note').textContent = state.account ? `Using your existing ${providerName} sign-in. Your plan’s usage limits apply.` : state.connected ? 'No supported sign-in found. Sign in to Codex, Claude Code or Antigravity CLI, then check again.' : 'Checking your existing ChatGPT, Claude and Antigravity sign-ins…'
   $('title').textContent = current?.title || 'Your space to get things done'
   const hasMessages = !!current?.messages.length
   $('welcome').hidden = hasMessages; $('conversation').hidden = !hasMessages
@@ -43,7 +40,7 @@ function render(next) {
   $('activity-list').replaceChildren(...(current?.activity || []).map(a => element('li', '', a.text)))
   const busy = ['starting', 'running', 'waiting'].includes(current?.status)
   $('send-button').disabled = sending || busy
-  $('status-text').textContent = busy ? current.status === 'waiting' ? 'Waiting for your response' : 'Working on it…' : state.account ? `${providerName} · Ctrl+Windows for voice` : state.providerChoiceRequired ? 'Choose a provider to start' : 'Waiting for a connected account'
+  $('status-text').textContent = busy ? current.status === 'waiting' ? 'Waiting for your response' : 'Working on it…' : state.account ? `${providerName} · Ctrl+Windows for voice` : 'Waiting for a connected account'
   renderApprovals()
 }
 function renderApprovals() {
@@ -138,7 +135,7 @@ $('command').onkeydown = event => { if (event.key === 'Enter' && !event.shiftKey
 $('new-chat').onclick = async () => { try { selected = await invoke('new'); render(state); $('command').focus() } catch {} }
 $('login-button').onclick = async () => {
   $('login-button').disabled = true
-  try { await invoke('refresh'); if (!state.account && !state.providerChoiceRequired) notice('No subscription login was found through Codex or Claude Code. Check Preferences for connection details.') }
+  try { await invoke('refresh'); if (!state.account) notice('No subscription login was found through Codex, Claude Code or Antigravity CLI. Check Preferences for connection details.') }
   catch {} finally { $('login-button').disabled = false }
 }
 $('stop-button').onclick = () => invoke('stop').catch(() => {})
@@ -150,7 +147,9 @@ $('settings-button').onclick = () => {
   invoke('speech-provider').then(showSpeechProvider).catch(error => speechMessage(error.message))
   $('provider-setting').value = state.selectedProvider || ''
   for (const option of $('provider-setting').options) if (option.value) option.disabled = !state.providers?.[option.value]?.available
-  $('provider-status').textContent = Object.entries(state.providers || {}).map(([name, status]) => `${name === 'claude' ? 'Claude' : 'ChatGPT'}: ${status.detail}`).join('\n')
+  $('provider-status').textContent = Object.entries(state.providers || {}).map(([name, status]) => `${providerNames[name]}: ${status.detail}`).join('\n')
+  $('fast-status').textContent = state.fastDesktop ? 'Fast desktop control is on (BUA Dive).' : 'Desktop control is at normal speed. Installing BUA Dive, a free app, makes it faster. It is found automatically.'
+  $('fast-help').hidden = !!state.fastDesktop
   $('speak-setting').checked = state.settings.speak ?? true
   $('wake-setting').checked = state.settings.wakeWord !== false
   invoke('wake-status').then(result => { $('wake-status').textContent = result?.enabled ? `Wake listener: ${result.status}. Say the name, wait for the voice panel, then speak your command.` : 'Wake listening is off.' }).catch(() => {})
@@ -165,6 +164,7 @@ $('settings-button').onclick = () => {
     $('handy-status').textContent = result?.installed ? 'Handy detected. Open it to choose your microphone, downloaded model, and recording shortcut.' : 'Handy was not found in the usual Windows folders. Any dictation app can still type into the command box.'
   }).catch(() => {})
 }
+$('fast-help').onclick = () => invoke('fast-help').catch(() => {})
 $('browser-help').onclick = () => invoke('browser-help').catch(() => {})
 let speechUsesLocal = false
 function speechMessage(text) {
@@ -225,13 +225,6 @@ $('save-settings').onclick = async () => {
     if (changedBrowser) notice('Browser setting saved. Quit from the tray menu and reopen the app to apply it.')
   } catch {}
 }
-$('provider-dialog').addEventListener('cancel', () => { deferredProvider = true })
-$('local-only').onclick = () => { deferredProvider = true; $('provider-dialog').close() }
-document.querySelectorAll('[data-provider]').forEach(button => {
-  button.onclick = async () => {
-    try { await invoke('provider', { provider: button.dataset.provider }); selected = null; render(state); $('command').focus() } catch {}
-  }
-})
 if (api) {
   api.onState(render); api.onNotice(notice); api.onFocus(() => $('command').focus())
   invoke('state').then(render).catch(() => {})

@@ -27,7 +27,9 @@ export class CodexClient extends EventEmitter {
     // Reuse Codex's own supported cache. Do not read/copy tokens, force a logout,
     // or change the user's persistent configuration. Account type is checked before inference.
     const args = ['app-server', '-c', 'features.computer_use=false', '-c', 'features.plugins=false',
-      '-c', 'features.apps=false', '-c', 'mcp_servers.node_repl.enabled=false',
+      '-c', 'features.apps=false',
+      // Codex refuses to start on a server entry without a command, so give one for users who have no node_repl.
+      '-c', 'mcp_servers.node_repl.command="node"', '-c', 'mcp_servers.node_repl.enabled=false',
       '-c', 'model_reasoning_effort="medium"']
     if (browser) {
       args.push('-c', `mcp_servers.chrome.command=${JSON.stringify(nodePath)}`,
