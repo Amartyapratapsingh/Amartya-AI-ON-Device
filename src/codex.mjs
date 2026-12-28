@@ -12,6 +12,14 @@ export function codexExecutable(root) {
   return path
 }
 
+// Codex adds about 19,000 tokens of coding instructions and tools to every model call. This is a
+// desktop assistant, so leave out what it never uses. Shell, web search, images, hooks and
+// approvals stay on.
+const lean = {
+  baseInstructions: 'You are a fast voice and desktop assistant. Follow the developer instructions. Act with the tools, then reply briefly. Shell commands run in a sandbox; request approval when one needs more access.',
+  config: { project_doc_max_bytes: 0, 'skills.include_instructions': false, ...Object.fromEntries(['multi_agent', 'goals', 'browser_use', 'browser_use_external', 'in_app_browser', 'tool_suggest', 'skill_search', 'code_mode_host', 'workspace_dependencies', 'sleep_tool', 'collaboration_modes', 'remote_plugin', 'in_app_local_automation', 'skill_mcp_dependency_install', 'browser_annotation_api'].map(name => [`features.${name}`, false])) },
+}
+
 export class CodexClient extends EventEmitter {
   constructor({ root, dataDir, authHome, spawnProcess = spawn }) {
     super()
@@ -78,6 +86,7 @@ export class CodexClient extends EventEmitter {
     this.child.stdin.write(JSON.stringify(message) + '\n')
   }
   request(method, params = {}, timeout = 60000) {
+    if (method === 'thread/start' || method === 'thread/resume') params = { ...lean, ...params }
     const id = ++this.nextId
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {

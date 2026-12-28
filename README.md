@@ -38,7 +38,7 @@ The app automatically reuses the supported Codex login cache (`CODEX_HOME`, or `
 - Closing the window leaves the assistant in the system tray. Choose **Quit** from its tray menu to exit.
 - Enable Chrome in Preferences, install the linked official Playwright browser extension, then quit and reopen the app. The extension may ask to connect to a tab. It uses your real browser sessions.
 
-Simple commands such as “open Chrome and open Instagram and watch reels” run immediately, without waiting for an AI reply. Everything else goes to the connected assistant, which takes several seconds per step.
+Simple commands such as “open Chrome and open Instagram and watch reels” run immediately, without waiting for an AI reply. So do searches such as “search lofi music on YouTube” and, with BUA Dive installed, follow-ups such as “scroll down”, “next reel”, “pause” and “full screen”. Everything else goes to the connected assistant, which takes a few seconds. Today's conversation opens in advance, and ChatGPT uses GPT-6.1 Terra automatically (GPT-6.2 Sol for background tasks); you can pick another model in Preferences.
 
 ### Faster desktop control (optional)
 
