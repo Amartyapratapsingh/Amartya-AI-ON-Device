@@ -15,8 +15,8 @@ const windowStates = ['focus', 'minimize', 'maximize', 'restore']
 export const fastTools = [
   { type: 'function', name: 'desktop_screen', description: 'Read the active window as a short list of open windows, tabs and named controls. Fast and uses few tokens.', inputSchema: { type: 'object', properties: {}, required: [], additionalProperties: false } },
   { type: 'function', name: 'desktop_steps', description: `Fast desktop control. Runs up to 12 steps in order, stops at the first failure, and returns each result plus the new screen, so do not read the screen again afterwards. Put every step you are sure of in one call.
-Steps: open_url{url} (user's browser), open_app{app}, switch_tab{title}, window{state,title} (use windows_close to close), click{name,double,right}, toggle/select/expand{name}, type_text{text,name,clear,press_enter}, hotkey{keys, e.g. "ctrl+l"}, scroll{direction,amount}, wait{wait_for or wait_gone text, ms}.
-name is the control's exact visible text from the last screen, and type_text needs it too. Input stops if another window comes to the front. Direct URLs are fastest: https://www.youtube.com/results?search_query=QUERY, https://www.google.com/search?q=QUERY.`,
+Steps: open_url{url} (user's browser), open_app{app}, switch_tab{title}, window{state,title} (use windows_close to close), click{name,double,right}, toggle/select/expand{name}, type_text{text,name,clear,press_enter}, hotkey{keys, e.g. "ctrl+f"}, scroll{direction,amount}, wait{wait_for or wait_gone text, ms}.
+name is the control's exact visible text from the last screen, and type_text needs it too. Input stops if another window comes to the front. Make switch_tab or window the last step of a call, then continue from the screen it returns. Use open_url, never the address bar. Direct URLs are fastest: https://www.youtube.com/results?search_query=QUERY, https://www.google.com/search?q=QUERY.`,
     inputSchema: { type: 'object', properties: { steps: { type: 'array', minItems: 1, maxItems: 12, items: { type: 'object', additionalProperties: false, required: ['action'], properties: {
       action: { type: 'string', enum: Object.keys(required) }, url: str, app: str, title: str, state: { type: 'string', enum: windowStates },
       name: str, text: str, clear: bool, press_enter: bool, double: bool, right: bool, keys: str, direction: { type: 'string', enum: ['up', 'down', 'left', 'right'] }, amount: num, wait_for: str, wait_gone: str, ms: num,
@@ -24,13 +24,19 @@ name is the control's exact visible text from the last screen, and type_text nee
 ]
 
 // Allowlists: anything that could reach a command line must go through the approved shell tool.
-const safeApps = new Set(['notepad', 'calculator', 'calc', 'chrome', 'google chrome', 'edge', 'microsoft edge', 'firefox', 'brave', 'opera', 'spotify', 'whatsapp', 'telegram', 'discord', 'slack', 'zoom', 'teams', 'microsoft teams', 'word', 'excel', 'powerpoint', 'outlook', 'onenote', 'paint', 'photos', 'camera', 'vlc'])
-const safeKeys = /^(?:[a-z0-9]|(?:shift\+)?(?:enter|tab|space|backspace|delete|home|end|pageup|pagedown|up|down|left|right)|ctrl\+(?:[abcfiklnrstuvwxyz0-9]|tab|enter|home|end|left|right|backspace)|ctrl\+shift\+(?:t|tab|left|right|home|end)|shift\+[npf]|alt\+(?:left|right)|esc|escape|f5|f11)$/
+// Each app maps to the programs that may own its window; a window title proves nothing.
+const safeApps = new Map(Object.entries({
+  notepad: 'notepad', calculator: 'calculatorapp applicationframehost', calc: 'calculatorapp applicationframehost', chrome: 'chrome', 'google chrome': 'chrome', edge: 'msedge', 'microsoft edge': 'msedge',
+  firefox: 'firefox', brave: 'brave', opera: 'opera', spotify: 'spotify', whatsapp: 'whatsapp whatsapp.root applicationframehost', telegram: 'telegram', discord: 'discord', slack: 'slack', zoom: 'zoom',
+  teams: 'ms-teams teams', 'microsoft teams': 'ms-teams teams', word: 'winword', excel: 'excel', powerpoint: 'powerpnt', outlook: 'outlook olk', onenote: 'onenote', paint: 'mspaint', photos: 'photos applicationframehost', camera: 'windowscamera applicationframehost', vlc: 'vlc',
+}).map(([app, processes]) => [app, processes.split(' ')]))
+const safeKeys = /^(?:[a-z0-9]|(?:shift\+)?(?:enter|tab|space|backspace|delete|home|end|pageup|pagedown|up|down|left|right)|ctrl\+(?:[abcfinrstuvwxyz0-9]|tab|enter|home|end|left|right|backspace)|ctrl\+shift\+(?:t|tab|left|right|home|end)|shift\+[npf]|alt\+(?:left|right)|esc|escape|f5|f11)$/
 // Terminals, script hosts, Start and Search, which can also be reached by clicking. Explorer is
 // the desktop, taskbar, Run dialog and File Explorer: all of them can start programs.
 const blockedWindows = /^(?:explorer|startmenuexperiencehost|searchhost|searchapp|searchui|shellexperiencehost|cmd|conhost|openconsole|windowsterminal|wt|powershell|powershell_ise|pwsh|bash|wsl|wslhost|mintty|python|pythonw|node|wscript|cscript|mshta|mmc|regedit|taskmgr|code)$/
 
-const browsers = /^(?:chrome|msedge|firefox|brave|opera|vivaldi|arc|dia|helium)$/
+const browsers = ['chrome', 'msedge', 'firefox', 'brave', 'opera', 'vivaldi', 'arc', 'dia', 'helium']
+const addressBar = /\baddress (?:and search )?(?:bar|field)\b|\benter (?:an? )?(?:web )?address\b/i
 const moves = new Set(['open_url', 'open_app', 'switch_tab', 'window_control'])
 const allowed = new Set(['action', ...Object.keys(fastTools[1].inputSchema.properties.steps.items.properties)])
 // Turn one step into an engine call. The model's arguments are untrusted, so check them here too.
@@ -44,6 +50,7 @@ export function engineStep(step) {
   for (const key of Object.keys(args)) if (!allowed.has(key)) throw new Error(`${action} does not accept ${key}. Use the control's visible name.`)
   if (action === 'type_text' && !args.name?.trim?.()) throw new Error('type_text needs the name of the text field.')
   if (action === 'type_text' && /^\s*(?:javascript|data|file|view-source|chrome|edge|about):/i.test(args.text)) throw new Error('This text cannot be typed with this tool.')
+  if (addressBar.test(args.name || '')) throw new Error('Use open_url instead of the address bar.')
   if (action === 'window' && !windowStates.includes(args.state)) throw new Error('Unknown window state. Use windows_close to close a window.')
   if (action === 'open_url' && !/^https?:\/\//i.test(args.url)) throw new Error('Only HTTP(S) URLs are allowed.')
   if (action === 'open_app' && !safeApps.has(args.app.trim().toLowerCase())) throw new Error('This app is not on the fast tool\'s list. Ask the user to open it.')
@@ -55,8 +62,8 @@ export function engineStep(step) {
 }
 
 export class FastDesktop {
-  constructor({ executable = join(process.env.LOCALAPPDATA || '', 'Programs', 'BUA Dive', 'buadive.exe'), createTransport = command => new StdioClientTransport({ command, args: ['mcp'], stderr: 'ignore' }) } = {}) {
-    Object.assign(this, { executable, createTransport })
+  constructor({ executable = join(process.env.LOCALAPPDATA || '', 'Programs', 'BUA Dive', 'buadive.exe'), createTransport = command => new StdioClientTransport({ command, args: ['mcp'], stderr: 'ignore' }), settleMs = 2000 } = {}) {
+    Object.assign(this, { executable, createTransport, settleMs })
   }
   get available() { return !!process.env.LOCALAPPDATA && existsSync(this.executable) }
   connect() {
@@ -77,8 +84,8 @@ export class FastDesktop {
   }
   async foreground() {
     try {
-      const { hwnd, process_name, title } = JSON.parse((await this.call('desktop_status')).text).foreground
-      return { hwnd: String(hwnd || ''), process: process_name.toLowerCase().replace(/\.exe$/, ''), title: String(title || '').toLowerCase().replace(/\u200b/g, '') }
+      const { hwnd, process_name } = JSON.parse((await this.call('desktop_status')).text).foreground
+      return { hwnd: String(hwnd || ''), process: process_name.toLowerCase().replace(/\.exe$/, '') }
     } catch { return {} }
   }
   // Read the screen and remember which window the assistant was shown.
@@ -107,11 +114,14 @@ export class FastDesktop {
     const moving = moves.has(step.tool)
     if (moving) this.target = null
     const result = await this.call('desktop_act', step)
-    if (moving && result.ok) {
-      // Later steps may use the window this opened, but only if it is really the requested one.
-      const { hwnd, process = '', title = '' } = await this.foreground()
-      const wanted = (step.args.app || step.args.target || step.args.title || '').trim().toLowerCase()
-      if (hwnd && (step.tool === 'open_url' ? browsers.test(process) : `${title} ${process}`.includes(wanted))) this.target = hwnd
+    // Later steps may use the window this opened once the right program is in front. A tab or
+    // window found by its title could be a lookalike, so the assistant has to see it first.
+    const expected = step.tool === 'open_url' ? browsers : step.tool === 'open_app' && safeApps.get(step.args.app.trim().toLowerCase())
+    if (result.ok && expected) for (const end = Date.now() + this.settleMs; ;) {
+      const { hwnd, process } = await this.foreground()
+      if (hwnd && expected.includes(process)) { this.target = hwnd; break }
+      if (Date.now() >= end) break
+      await new Promise(resolve => setTimeout(resolve, 150))
     }
     return result
   }

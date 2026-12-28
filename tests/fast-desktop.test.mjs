@@ -24,7 +24,7 @@ function engine(reply = () => ({ content: [{ type: 'text', text: 'e1 edit "ok" (
   const executable = join(mkdtempSync(join(tmpdir(), 'fast-')), 'buadive.exe')
   writeFileSync(executable, '')
   process.env.LOCALAPPDATA ||= tmpdir()
-  return { calls, window, fast: new FastDesktop({ executable, createTransport }) }
+  return { calls, window, fast: new FastDesktop({ executable, createTransport, settleMs: 0 }) }
 }
 
 test('steps run in order through the engine and return the new screen in one reply', async () => {
@@ -50,9 +50,10 @@ test('a failed or declined step stops the rest', async () => {
 test('unsafe or unclear steps are refused before anything runs', async () => {
   for (const step of [{ action: 'click', id: 'e5', name: 'OK' }, { action: 'click', x: 1, y: 2 }, { action: 'click' }, { action: 'type_text', text: 'hi' }, { action: 'window', state: 'close', title: 'Notepad' }, { action: 'window', state: 'focus' }, { action: 'read_file', path: 'x' }, { action: 'constructor' },
     { action: 'open_url', url: 'file:///c:/x' }, { action: 'open_app', app: 'Windows PowerShell' }, { action: 'open_app', app: 'notepad', args: 'x' }, { action: 'open_app', app: 'C:\\Windows\\System32\\cmd.exe' }, { action: 'open_app', app: 'python' }, { action: 'open_app', app: 'explorer' }, { action: 'type_text', name: 'Address', text: 'javascript:alert(1)' },
-    ...['win+r', 'ctrl+esc', 'Ctrl + Escape', 'ctrl+shift+esc', 'lwin', 'alt+space', 'alt+tab', 'ctrl+shift+i', 'ctrl+shift+j', 'ctrl+shift+c', 'f12'].map(keys => ({ action: 'hotkey', keys })), null])
+    { action: 'type_text', name: 'Address and search bar', text: 'hi' }, { action: 'click', name: 'Search with Google or enter address' },
+    ...['win+r', 'ctrl+esc', 'Ctrl + Escape', 'ctrl+shift+esc', 'lwin', 'alt+space', 'alt+tab', 'ctrl+shift+i', 'ctrl+shift+j', 'ctrl+shift+c', 'f12', 'ctrl+l'].map(keys => ({ action: 'hotkey', keys })), null])
     assert.throws(() => engineStep(step), Error, JSON.stringify(step))
-  for (const keys of ['Ctrl+L', 'f', 'enter', 'escape', 'ctrl+shift+t', 'alt+left']) assert.equal(engineStep({ action: 'hotkey', keys }).tool, 'hotkey')
+  for (const keys of ['Ctrl+F', 'f', 'enter', 'escape', 'ctrl+shift+t', 'alt+left']) assert.equal(engineStep({ action: 'hotkey', keys }).tool, 'hotkey')
   const { calls, fast } = engine()
   await assert.rejects(fast.run('desktop_steps', { steps: [{ action: 'click', name: 'OK' }, { action: 'hotkey', keys: 'Win+R' }] }), /shortcut is not allowed/)
   assert.equal(calls.length, 0)
@@ -91,7 +92,8 @@ test('input goes only to the window last shown, and typing only to a field that 
   const open = app => fast.run('desktop_steps', { steps: [{ action: 'open_app', app }, ...click.steps] })
   assert.equal((await open('notepad')).ok, false); assert.equal(acts(), 5)
   assert.equal((await open('chrome')).ok, true); assert.equal(acts(), 7)
-  fail = true; await fast.run('desktop_steps', { steps: [{ action: 'open_app', app: 'chrome' }] }); assert.equal(acts(), 8)
+  assert.equal((await fast.run('desktop_steps', { steps: [{ action: 'switch_tab', title: 'WhatsApp' }, ...click.steps] })).ok, false); assert.equal(acts(), 8)
+  fail = true; await fast.run('desktop_steps', { steps: [{ action: 'open_app', app: 'chrome' }] }); assert.equal(acts(), 9)
   fast.stop()
 })
 test('Stop ends the remaining steps, and the engine reconnects for the next request', async () => {
