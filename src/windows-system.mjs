@@ -32,7 +32,20 @@ const isBrowser = app => app === 'chrome' || app === 'edge'
 export function openIntent(text) {
   const clean = text.trim().toLowerCase().replace(/[.!?]+$/, '').replace(/^(?:hey )?amartya[, ]+/, '').replace(/^(?:can|could|would) you\s+/, '')
   let app = null, site = null, browserNamed = false
+  const search = (query, where) => {
+    const youtube = /^you/.test(where)
+    return [null, `a ${youtube ? 'YouTube' : 'Google'} search for ${query}`, (youtube ? 'https://www.youtube.com/results?search_query=' : 'https://www.google.com/search?q=') + encodeURIComponent(query)]
+  }
   for (const part of clean.split(/\s*(?:,|\b(?:and|then)\b)\s*/).filter(Boolean)) {
+    const query = /^(?:please\s+)?search\s+(?:(you ?tube|google)\s+)?(?:for\s+)?(.+?)(?:\s+(?:on|in)\s+(you ?tube|google))?(?:\s+(?:for me|please))*$/.exec(part)
+    if (query) {
+      const where = query[1] || query[3] || ({ YouTube: 'youtube', Google: 'google' })[site?.[1]]
+      if (!where || (app && !isBrowser(app)) || /^(?:it|this|that|there|here)$/.test(query[2]) || /\b(?:in|on|with)\s+(?:that|it|there|chrome|edge)$/.test(query[2])) return null
+      const found = search(query[2], where)
+      if (site && !found[2].startsWith(site[2])) return null
+      site = found
+      continue
+    }
     const match = /^(?:please\s+)?(open|launch|start|go to|visit|watch|play|scroll|show me)\s+(?:(?:the|some|my)\s+)?(.+?)(?:\s+(browser|app|website))?(?:\s+(?:in|on)\s+(?:that|it|there|(google chrome|chrome|crome|microsoft edge|edge)))?(?:\s+(?:for me|please))*$/.exec(part)
     if (!match) return null
     const [, verb, target, kind, within] = match
@@ -53,6 +66,21 @@ export function openIntent(text) {
   }
   if (!app && !site) return null
   return { app: app || 'chrome', ...(site ? { url: site[2], label: site[1], browserNamed } : {}) }
+}
+
+// Short follow-ups that need no model. `on` must match the screen, or the assistant handles it.
+export function quickIntent(text) {
+  const clean = text.trim().toLowerCase().replace(/[.!?]+$/, '').replace(/^(?:hey )?amartya[, ]+/, '').replace(/^(?:(?:can|could|would) you\s+)?(?:please\s+)?/, '').replace(/\s+please$/, '')
+  const key = (keys, on, reply) => ({ steps: [{ action: 'hotkey', keys }], on, reply })
+  const page = path => new RegExp(`^(?:\\[[^\\]]+\\] )?\\S+ doc .*val="https://www\\.${path}`, 'im')
+  const feed = page('(?:instagram\\.com/reels?/|youtube\\.com/shorts/)'), video = page('youtube\\.com/watch')
+  const scroll = /^scroll (down|up)(?: a (?:bit|little))?$/.exec(clean)
+  if (scroll) return { steps: [{ action: 'scroll', direction: scroll[1], amount: / a /.test(clean) ? 3 : 6 }], on: /^WIN: /, reply: `Scrolled ${scroll[1]}.` }
+  if (/^(?:play |show |go to )?(?:the )?next (?:reel|short|one)$/.test(clean)) return key('down', feed, 'Next one.')
+  if (/^(?:play |show |go to )?(?:the )?previous (?:reel|short|one)$/.test(clean)) return key('up', feed, 'Previous one.')
+  if (/^(?:pause|resume|unpause)(?: (?:the |this )?(?:video|song|music))?$/.test(clean)) return key('k', video, 'Done.')
+  if (/^(?:(?:make it|go|open|play) )?full ?screen$/.test(clean)) return key('f', video, 'Done.')
+  return null
 }
 
 export async function runPower(action, run = execute) {

@@ -155,7 +155,7 @@ $('settings-button').onclick = () => {
   invoke('wake-status').then(result => { $('wake-status').textContent = result?.enabled ? `Wake listener: ${result.status}. Say the name, wait for the voice panel, then speak your command.` : 'Wake listening is off.' }).catch(() => {})
   $('browser-setting').checked = state.settings.browser ?? false
   $('memory-setting').value = state.memory || ''
-  $('model-setting').replaceChildren(element('option', '', state.selectedProvider === 'chatgpt' && state.models?.some(m => m.model === 'gpt-6.2-sol') ? 'Automatic - GPT-6.2 Sol (fast)' : 'Account default'))
+  $('model-setting').replaceChildren(element('option', '', state.selectedProvider === 'chatgpt' && state.models?.some(m => m.model === 'gpt-6.1-terra') ? 'Automatic - GPT-6.1 Terra (fast)' : state.selectedProvider === 'chatgpt' && state.models?.some(m => m.model === 'gpt-6.2-sol') ? 'Automatic - GPT-6.2 Sol (fast)' : 'Account default'))
   $('model-setting').firstChild.value = ''
   for (const model of state.models) { const option = element('option', '', model.displayName || model.model || model.id); option.value = model.model || model.id; $('model-setting').append(option) }
   $('model-setting').value = state.settings.model || ''

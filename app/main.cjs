@@ -109,6 +109,7 @@ async function toggleVoice(fromWake = false) {
       voiceOverlay.state({ message: 'Amartya AI', reply: greeting.text, recording: false, processing: false, busy: false, error: '' })
     }
     voiceRecording = true
+    assistant.prewarm() // Get ready while the user is still speaking.
     voiceOverlay.state({ captureId: id, nativeCapture, fast: !!assistant.speech.cloud?.enabled(), greetOnSilence: nativeCapture && assistant.store.state.settings.speak && !question, recording: true, processing: false, error: '', busy: false, reply: question?.reply || question?.text || (fromWake ? voiceOverlay.current.reply : undefined), shortAnswer: question?.kind === 'approval', message: 'Opening microphone' })
   } catch (error) { cancelCapture(); voiceOverlay.state({ recording: false, error: error.message }); send('notice', error.message) }
   finally { if (captureId === id) voicePending = false }
@@ -483,7 +484,7 @@ app.whenReady().then(async () => {
   await registerVoiceShortcut()
   if (!globalShortcut.register('Control+Alt+Escape', () => void stopWork())) send('notice', 'Stop shortcut is unavailable. Use the Stop all button.')
   if (!smoke) { syncWakeListening(); wakeTimer = setInterval(syncWakeListening, 250) }
-  try { await assistant.connect() } catch (e) { send('notice', e.message) }
+  try { await assistant.connect(); if (!smoke) assistant.prewarm() } catch (e) { send('notice', e.message) }
   if (smoke) {
     const typed = { id: 'smoke-typed', status: 'running', messages: [], activity: [] }
     const typedState = { ...assistant.snapshot(), threads: [typed] }

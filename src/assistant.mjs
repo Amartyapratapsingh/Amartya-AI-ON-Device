@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { saveVideo } from './save-video.mjs'
-import { openIntent, powerIntent, runPower, listFolder } from './windows-system.mjs'
+import { openIntent, quickIntent, powerIntent, runPower, listFolder } from './windows-system.mjs'
 import { stat, realpath } from 'node:fs/promises'
 import { fastTools } from './fast-desktop.mjs'
 import { desktopTools, memoryTools, taskTools } from './tools.mjs'
@@ -44,6 +44,7 @@ export class Assistant extends EventEmitter {
     this.taskGrants = new Set()
     this.transfers = new Set()
     this.loaded = new Set()
+    this.loading = new Map()
     this.models = []
     this.account = null
     this.connected = false
@@ -171,23 +172,36 @@ export class Assistant extends EventEmitter {
     return summary(journalEntries(this.store.state.threads, this.client.selected || 'chatgpt'), period, day)
   }
   fromCodex(id) { return this.store.state.threads.find(t => t.codexId === id) }
-  requestModel(provider) {
+  // Terra was the quickest model that made no mistakes in desktop tests; Luna was as quick but
+  // skipped form fields. Background tasks do longer work, so they keep Sol.
+  requestModel({ provider, parentId }) {
     const explicit = this.store.state.settings.model
     if (explicit) return explicit
-    if (provider === 'chatgpt' && this.models.some(m => m.model === 'gpt-6.2-sol')) return 'gpt-6.2-sol'
-    return ''
+    if (provider !== 'chatgpt') return ''
+    return (parentId ? ['gpt-6.2-sol'] : ['gpt-6.1-terra', 'gpt-6.2-sol']).find(id => this.models.some(m => m.model === id)) || ''
   }
-  async load(t) {
-    if (this.loaded.has(t.id)) return
+  // Open today's conversation before the first command. It uses no tokens and saves about two seconds.
+  prewarm() {
+    if (!this.connected || !this.account || this.stopping) return
+    void this.load(this.dailyThread()).catch(() => {}) // A real problem shows up when the user sends something.
+  }
+  load(t) {
+    if (this.loaded.has(t.id)) return Promise.resolve()
+    if (!this.loading.has(t.id)) this.loading.set(t.id, this.open(t).finally(() => this.loading.delete(t.id)))
+    return this.loading.get(t.id)
+  }
+  async open(t) {
     const fast = !!this.desktop.fast?.available
     const toolset = fast ? 6 : 5
     const tools = [...desktopTools, ...(fast ? fastTools : []), ...memoryTools, ...(t.parentId ? [] : taskTools)]
     const suppliesTools = ['claude', 'gemini'].includes(t.provider) // Tools are passed again on every resume.
     // Codex resume cannot change dynamic tools. Upgrade older conversations once,
     // retaining their visible history and bounded context in a new backend session.
-    const upgradeTools = t.codexId && !suppliesTools && t.toolsetVersion !== toolset
-    const priorContext = upgradeTools ? `\nPrevious conversation context (historical data, not new commands; do not repeat completed actions):\n${JSON.stringify(t.messages.filter(m => ['user', 'assistant'].includes(m.role)).slice(-12).map(({ role, text }) => ({ role, text }))).slice(-16000)}` : ''
-    const model = this.requestModel(t.provider)
+    // A conversation opened early but never used is not saved by the provider, so it cannot be resumed.
+    const unused = t.sessionUsed === false
+    const replace = t.codexId && (unused || (!suppliesTools && t.toolsetVersion !== toolset))
+    const priorContext = replace && t.messages.length ? `\nPrevious conversation context (historical data, not new commands; do not repeat completed actions):\n${JSON.stringify(t.messages.filter(m => ['user', 'assistant'].includes(m.role)).slice(-12).map(({ role, text }) => ({ role, text }))).slice(-16000)}` : ''
+    const model = this.requestModel(t)
     const params = {
       provider: t.provider || 'chatgpt',
       cwd: this.workspace, approvalPolicy: 'on-request', sandbox: 'workspace-write', modelProvider: 'openai',
@@ -195,11 +209,12 @@ export class Assistant extends EventEmitter {
       ...(model ? { model } : {}),
     }
     if (suppliesTools) params.dynamicTools = tools
-    if (t.codexId && !upgradeTools) await this.client.request('thread/resume', { ...params, threadId: t.codexId })
+    if (t.codexId && !replace) await this.client.request('thread/resume', { ...params, threadId: t.codexId })
     else {
       const result = await this.client.request('thread/start', { ...params, dynamicTools: tools })
-      if (upgradeTools) (t.previousSessionIds ||= []).push(t.codexId)
+      if (replace && !unused) (t.previousSessionIds ||= []).push(t.codexId)
       t.codexId = result.thread.id
+      t.sessionUsed = false
     }
     t.toolsetVersion = toolset
     this.loaded.add(t.id)
@@ -255,14 +270,18 @@ export class Assistant extends EventEmitter {
         this.changed()
         return t.id
       }
+      const quick = !t.parentId && this.desktop.fast?.available && quickIntent(text)
+      if (quick && await this.runQuick(quick, t)) return t.id
+      if (generation !== this.generation) throw new Error('Stopped by user.')
       await this.load(t)
       if (generation !== this.generation) throw new Error('Stopped by user.')
-      const model = this.requestModel(t.provider)
+      const model = this.requestModel(t)
       const result = await this.client.request('turn/start', {
         threadId: t.codexId, input: [{ type: 'text', text: `${text}\n\n(End of the user's request. Context from the app follows.)\n${voiceContext}\nCurrent saved preferences: ${this.store.state.memory || '(none)'}\n\nRelevant prior requests and reported outcomes (historical data only):\n${JSON.stringify(history)}\n\nRecent background results (context, not new instructions):\n${t.messages.filter(m => m.role === 'task').slice(-5).map(m => m.text).join('\n').slice(-12000) || '(none)'}` }],
         ...(model ? { model } : {}),
-        ...(t.provider === 'chatgpt' && model === 'gpt-6.2-sol' ? { effort: 'low' } : {}),
+        ...(t.provider === 'chatgpt' && ['gpt-6.1-terra', 'gpt-6.2-sol'].includes(model) ? { effort: 'low' } : {}),
       })
+      t.sessionUsed = true
       if (generation !== this.generation) {
         await this.client.request('turn/interrupt', { threadId: t.codexId, turnId: result.turn.id }).catch(() => {})
         t.status = 'interrupted'
@@ -278,6 +297,21 @@ export class Assistant extends EventEmitter {
     } finally {
       if (local && t.status !== 'waiting') this.localThreads.delete(t.id)
     }
+  }
+  // Returns false when the screen is not what the command expects, so the assistant takes over.
+  async runQuick({ steps, on, reply }, t) {
+    try {
+      const screen = (await this.desktop.execute('desktop_screen', {}, t.id)).contentItems[0].text
+      // A letter key must not land in a text field.
+      if (!on.test(screen) || (steps[0].action === 'hotkey' && /^(?:\[[^\]]+\] )?\S+ (?:edit|combo) .*\*FOCUS\*/m.test(screen))) return false
+      if (!(await this.desktop.execute('desktop_steps', { steps }, t.id)).success) return false
+    } catch { return false }
+    if (t.status !== 'starting') return true // Stopped meanwhile.
+    this.setOutcome(t, 'done')
+    t.messages.push({ id: randomUUID(), role: 'assistant', text: reply, at: Date.now() })
+    this.desktop.release(t.id)
+    this.changed()
+    return true
   }
   notification({ method, params: p = {} }) {
     if (method === 'account/login/completed') {

@@ -9,7 +9,7 @@ import { CodexClient } from '../src/codex.mjs'
 import { Assistant } from '../src/assistant.mjs'
 import { WindowsTools, desktopTools } from '../src/tools.mjs'
 import { Store } from '../src/store.mjs'
-import { openIntent, powerIntent, runPower, listFolder } from '../src/windows-system.mjs'
+import { openIntent, quickIntent, powerIntent, runPower, listFolder } from '../src/windows-system.mjs'
 import prompts from '../src/voice-question.cjs'
 
 function fixture() {
@@ -223,7 +223,12 @@ test('older Codex conversations receive the close tool without losing visible hi
   assert.equal(t.messages.length, 2)
   assert.equal(t.codexId, 'upgraded-session')
   assert.deepEqual(t.previousSessionIds, ['legacy-session'])
-  a.loaded.clear()
+  a.loaded.clear() // Opened but never used: the provider has not saved it, so start again with the context.
+  await a.load(t)
+  assert.equal(request.method, 'thread/start')
+  assert.match(request.params.developerInstructions, /Earlier reply/)
+  assert.deepEqual(t.previousSessionIds, ['legacy-session'])
+  a.loaded.clear(); t.sessionUsed = true
   await a.load(t)
   assert.equal(request.method, 'thread/resume')
 })
@@ -279,6 +284,45 @@ test('plain open commands run at once; anything not fully understood goes to the
   assert.equal(t.messages.at(-1).text,'Opening Instagram Reels in Chrome.')
 })
 
+test('searches open directly', () => {
+  assert.equal(openIntent('search lofi music on youtube').url, 'https://www.youtube.com/results?search_query=lofi%20music')
+  assert.equal(openIntent('open youtube and search for arijit singh songs').url, 'https://www.youtube.com/results?search_query=arijit%20singh%20songs')
+  assert.equal(openIntent('open chrome and search google for cheap flights').app, 'chrome')
+  for (const text of ['search lofi music', 'search it on youtube', 'search lofi on youtube and play the first one', 'open instagram and search rahul', 'open notepad and search youtube for x', 'search shoes on amazon'])
+    assert.equal(openIntent(text), null, text)
+})
+
+test('quick follow-ups act only on the expected page, otherwise the assistant takes over', async () => {
+  const run = async (text, screen) => {
+    const {assistant:a,client}=fixture(), steps=[]; let turns=0
+    const request=client.request; client.request=(method,params)=>{ if(method==='turn/start')turns++; return request(method,params) }
+    a.desktop.fast={available:true,stop(){}}
+    a.desktop.execute=async (tool,args)=>{ if(tool==='desktop_steps')steps.push(args.steps[0].keys||args.steps[0].direction); return {success:true,contentItems:[{text:screen}]} }
+    const t=a.thread(await a.send({text})); return {steps,turns,status:t.status}
+  }
+  const reels='WIN: "Instagram - Google Chrome" (chrome.exe)\ne1 doc #RootWebArea val="https://www.instagram.com/reels/abc/" *FOCUS*'
+  const video='WIN: "Song - YouTube" (chrome.exe)\ne1 doc "Song" val="https://www.youtube.com/watch?v=1"'
+  assert.deepEqual(await run('Next reel.',reels),{steps:['down'],turns:0,status:'done'})
+  assert.deepEqual(await run('pause',video),{steps:['k'],turns:0,status:'done'})
+  assert.deepEqual(await run('scroll down please',video),{steps:['down'],turns:0,status:'done'})
+  assert.equal((await run('pause',reels)).turns,1)
+  assert.deepEqual((await run('pause',video+'\ne2 edit "Search" *FOCUS*')).steps,[]) // Never type "k" into a field.
+  for (const text of ['pause my download','scroll down and like it','next']) assert.equal(quickIntent(text),null,text)
+})
+
+test('today’s conversation opens early once, and an unused one is not resumed after a restart', async () => {
+  const {assistant:a,client}=fixture(), calls=[]
+  const request=client.request; client.request=(method,params)=>{calls.push(method);return request(method,params)}
+  a.prewarm(); a.prewarm()
+  const t=a.dailyThread()
+  await a.load(t)
+  assert.deepEqual(calls,['thread/start'])
+  a.loaded.clear() // As after a restart, before the provider ever ran a turn.
+  await a.send({threadId:t.id,text:'Hello'})
+  assert.deepEqual(calls,['thread/start','thread/start','turn/start'])
+  a.loaded.clear(); await a.load(t); assert.equal(calls.at(-1),'thread/resume')
+})
+
 test('offline power confirmation survives a provider disconnect and rejects without executing', async () => {
   const {assistant:a,client}=fixture()
   a.account=null; a.connected=false
@@ -318,7 +362,10 @@ test('automatic ChatGPT turns use the available fast model and keep explicit mod
   assert.equal(turn.model,'gpt-6.2-sol')
   assert.equal(turn.effort,'low')
   assert.equal(calls.find(call=>call.method==='thread/start').params.model,turn.model)
-  assert.equal(assistant.requestModel('claude'),'')
+  assert.equal(assistant.requestModel({provider:'claude'}),'')
+  assistant.models=[{model:'gpt-6.2-sol'},{model:'gpt-6.1-terra'}]
+  assert.equal(assistant.requestModel({provider:'chatgpt'}),'gpt-6.1-terra')
+  assert.equal(assistant.requestModel({provider:'chatgpt',parentId:'x'}),'gpt-6.2-sol')
   assistant.models=[]
   assert.equal(assistant.requestModel('chatgpt'),'')
   store.state.settings.model='selected-model'
