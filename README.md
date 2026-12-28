@@ -42,7 +42,7 @@ Simple commands such as “open Chrome and open Instagram and watch reels” run
 
 ### Faster desktop control (optional)
 
-Install [BUA Dive](https://github.com/AliSharjeell/BUADive/releases), a free open-source Windows engine that works much like ChatGPT Skydive. Amartya finds it automatically at its normal install location; reopen the app after installing. Your existing ChatGPT, Claude or Gemini sign-in still does the thinking, so BUA Dive needs no login of its own. Several steps then run in one go, and each reply already includes the new screen, which saves time and tokens. BUA Dive shows its own confirmation before clicks on buttons such as Send, Buy or Delete. It can open only a list of common apps, and it cannot type into terminals, the Start menu or the File Explorer address bar. Without it, the built-in Windows tools are used.
+Install [BUA Dive](https://github.com/AliSharjeell/BUADive/releases), a free open-source Windows engine that works much like ChatGPT Skydive. Amartya finds it automatically at its normal install location; reopen the app after installing. Your existing ChatGPT, Claude or Gemini sign-in still does the thinking, so BUA Dive needs no login of its own. Several steps then run in one go, and each reply already includes the new screen, which saves time and tokens. BUA Dive shows its own confirmation before clicks on buttons such as Send, Buy or Delete. It can open only a list of common apps, and it cannot click or type in terminals, the Start menu or File Explorer. Without it, the built-in Windows tools are used.
 
 BUA Dive is a separate, very new project with an unsigned installer. It has not been tested with Amartya on a real Windows laptop yet.
 

@@ -24,11 +24,13 @@ name is the control's exact visible text from the last screen, and type_text nee
 ]
 
 // Allowlists: anything that could reach a command line must go through the approved shell tool.
-const safeApps = new Set(['notepad', 'calculator', 'calc', 'chrome', 'google chrome', 'edge', 'microsoft edge', 'firefox', 'brave', 'opera', 'explorer', 'file explorer', 'spotify', 'whatsapp', 'telegram', 'discord', 'slack', 'zoom', 'teams', 'microsoft teams', 'word', 'excel', 'powerpoint', 'outlook', 'onenote', 'paint', 'photos', 'camera', 'vlc'])
-const safeKeys = /^(?:(?:(?:ctrl|shift)\+){0,2}(?:[a-z0-9]|enter|tab|space|backspace|delete|home|end|pageup|pagedown|up|down|left|right)|alt\+(?:left|right)|esc|escape|f5|f11)$/
-// Start, Search, terminals and script hosts, which can also be reached by clicking.
-const blockedWindows = /^(?:startmenuexperiencehost|searchhost|searchapp|searchui|shellexperiencehost|cmd|conhost|openconsole|windowsterminal|wt|powershell|powershell_ise|pwsh|bash|wsl|wslhost|mintty|python|pythonw|node|wscript|cscript|mshta|mmc|regedit|taskmgr|code)$/
+const safeApps = new Set(['notepad', 'calculator', 'calc', 'chrome', 'google chrome', 'edge', 'microsoft edge', 'firefox', 'brave', 'opera', 'spotify', 'whatsapp', 'telegram', 'discord', 'slack', 'zoom', 'teams', 'microsoft teams', 'word', 'excel', 'powerpoint', 'outlook', 'onenote', 'paint', 'photos', 'camera', 'vlc'])
+const safeKeys = /^(?:[a-z0-9]|(?:shift\+)?(?:enter|tab|space|backspace|delete|home|end|pageup|pagedown|up|down|left|right)|ctrl\+(?:[abcfiklnrstuvwxyz0-9]|tab|enter|home|end|left|right|backspace)|ctrl\+shift\+(?:t|tab|left|right|home|end)|shift\+[npf]|alt\+(?:left|right)|esc|escape|f5|f11)$/
+// Terminals, script hosts, Start and Search, which can also be reached by clicking. Explorer is
+// the desktop, taskbar, Run dialog and File Explorer: all of them can start programs.
+const blockedWindows = /^(?:explorer|startmenuexperiencehost|searchhost|searchapp|searchui|shellexperiencehost|cmd|conhost|openconsole|windowsterminal|wt|powershell|powershell_ise|pwsh|bash|wsl|wslhost|mintty|python|pythonw|node|wscript|cscript|mshta|mmc|regedit|taskmgr|code)$/
 
+const browsers = /^(?:chrome|msedge|firefox|brave|opera|vivaldi|arc|dia|helium)$/
 const moves = new Set(['open_url', 'open_app', 'switch_tab', 'window_control'])
 const allowed = new Set(['action', ...Object.keys(fastTools[1].inputSchema.properties.steps.items.properties)])
 // Turn one step into an engine call. The model's arguments are untrusted, so check them here too.
@@ -41,6 +43,7 @@ export function engineStep(step) {
   // engine's name-based confirmation for Send, Buy and Delete.
   for (const key of Object.keys(args)) if (!allowed.has(key)) throw new Error(`${action} does not accept ${key}. Use the control's visible name.`)
   if (action === 'type_text' && !args.name?.trim?.()) throw new Error('type_text needs the name of the text field.')
+  if (action === 'type_text' && /^\s*(?:javascript|data|file|view-source|chrome|edge|about):/i.test(args.text)) throw new Error('This text cannot be typed with this tool.')
   if (action === 'window' && !windowStates.includes(args.state)) throw new Error('Unknown window state. Use windows_close to close a window.')
   if (action === 'open_url' && !/^https?:\/\//i.test(args.url)) throw new Error('Only HTTP(S) URLs are allowed.')
   if (action === 'open_app' && !safeApps.has(args.app.trim().toLowerCase())) throw new Error('This app is not on the fast tool\'s list. Ask the user to open it.')
@@ -74,8 +77,8 @@ export class FastDesktop {
   }
   async foreground() {
     try {
-      const { hwnd, process_name } = JSON.parse((await this.call('desktop_status')).text).foreground
-      return { hwnd: String(hwnd || ''), process: process_name.toLowerCase().replace(/\.exe$/, '') }
+      const { hwnd, process_name, title } = JSON.parse((await this.call('desktop_status')).text).foreground
+      return { hwnd: String(hwnd || ''), process: process_name.toLowerCase().replace(/\.exe$/, ''), title: String(title || '').toLowerCase().replace(/\u200b/g, '') }
     } catch { return {} }
   }
   // Read the screen and remember which window the assistant was shown.
@@ -87,16 +90,30 @@ export class FastDesktop {
   }
   // Checked right before each input, because an earlier step can change the active window.
   async checkWindow({ tool, args }) {
-    if (moves.has(tool)) { this.target = 'next'; return } // The window it brings up becomes the target.
-    if (tool === 'wait' || tool === 'scroll') return
+    if (moves.has(tool) || tool === 'wait' || tool === 'scroll') return
+    // The engine types at the current focus when it cannot find the field, so require exactly one.
+    if (tool === 'type_text') {
+      const screen = await this.call('desktop_observe'), wanted = args.name.trim().toLowerCase()
+      const fields = [...screen.text.matchAll(/^(?:\[[^\]]+\] )?\S+ (?:edit|combo|doc) "(.*?)"(?= |$)/gm)].filter(m => m[1].trim().toLowerCase() === wanted)
+      if (!screen.ok || fields.length !== 1) return `${fields.length ? 'More than one' : 'No'} text field is named "${args.name}" in the active window, so nothing was typed.`
+    }
+    // Last check before the input. The engine cannot take a window handle, so a tiny gap remains.
     const { hwnd, process } = await this.foreground()
     if (!process || !hwnd) return 'The active window could not be checked, so nothing was sent.'
-    if (this.target === 'next') this.target = hwnd
     if (this.target !== hwnd) return 'The active window is not the one last shown, so nothing was sent. Check the screen below and continue from there.'
-    // File Explorer's address bar and the Run dialog both start programs from typed text.
-    if (blockedWindows.test(process) || (process === 'explorer' && (tool === 'type_text' || /enter$/.test(args.keys)))) return `Input to ${process} is not allowed with this tool.`
-    // The engine types at the current focus when it cannot find the field, so find it first.
-    if (tool === 'type_text' && !(await this.call('desktop_observe')).text.toLowerCase().includes(args.name.trim().toLowerCase().slice(0, 60))) return `There is no "${args.name}" field in the active window, so nothing was typed.`
+    if (blockedWindows.test(process)) return `Input to ${process} is not allowed with this tool.`
+  }
+  async act(step) {
+    const moving = moves.has(step.tool)
+    if (moving) this.target = null
+    const result = await this.call('desktop_act', step)
+    if (moving && result.ok) {
+      // Later steps may use the window this opened, but only if it is really the requested one.
+      const { hwnd, process = '', title = '' } = await this.foreground()
+      const wanted = (step.args.app || step.args.target || step.args.title || '').trim().toLowerCase()
+      if (hwnd && (step.tool === 'open_url' ? browsers.test(process) : `${title} ${process}`.includes(wanted))) this.target = hwnd
+    }
+    return result
   }
   async run(name, args, active = () => true) {
     if (name === 'desktop_screen') return this.look()
@@ -108,7 +125,7 @@ export class FastDesktop {
       if (!active()) throw new Error('Stopped by user.')
       const blocked = await this.checkWindow(step)
       if (!active()) throw new Error('Stopped by user.')
-      const result = blocked ? { ok: false, text: blocked } : await this.call('desktop_act', step)
+      const result = blocked ? { ok: false, text: blocked } : await this.act(step)
       lines.push(`${index + 1}. ${result.ok ? '' : 'FAILED: '}${result.text.slice(0, 600)}`)
       if (!result.ok) { ok = false; lines.push(`Steps after ${index + 1} were not run.`); break }
     }

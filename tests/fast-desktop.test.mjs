@@ -9,7 +9,7 @@ import { CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import { FastDesktop, engineStep } from '../src/fast-desktop.mjs'
 import { WindowsTools } from '../src/tools.mjs'
 
-function engine(reply = () => ({ content: [{ type: 'text', text: 'ok' }] }), foreground = 'chrome.exe') {
+function engine(reply = () => ({ content: [{ type: 'text', text: 'e1 edit "ok" (5,5)' }] }), foreground = 'chrome.exe') {
   const calls = [], window = { hwnd: 1 }
   const createTransport = () => {
     const [client, remote] = InMemoryTransport.createLinkedPair()
@@ -49,17 +49,17 @@ test('a failed or declined step stops the rest', async () => {
 })
 test('unsafe or unclear steps are refused before anything runs', async () => {
   for (const step of [{ action: 'click', id: 'e5', name: 'OK' }, { action: 'click', x: 1, y: 2 }, { action: 'click' }, { action: 'type_text', text: 'hi' }, { action: 'window', state: 'close', title: 'Notepad' }, { action: 'window', state: 'focus' }, { action: 'read_file', path: 'x' }, { action: 'constructor' },
-    { action: 'open_url', url: 'file:///c:/x' }, { action: 'open_app', app: 'Windows PowerShell' }, { action: 'open_app', app: 'notepad', args: 'x' }, { action: 'open_app', app: 'C:\\Windows\\System32\\cmd.exe' }, { action: 'open_app', app: 'python' },
-    ...['win+r', 'ctrl+esc', 'Ctrl + Escape', 'ctrl+shift+esc', 'lwin', 'alt+space', 'alt+tab'].map(keys => ({ action: 'hotkey', keys })), null])
+    { action: 'open_url', url: 'file:///c:/x' }, { action: 'open_app', app: 'Windows PowerShell' }, { action: 'open_app', app: 'notepad', args: 'x' }, { action: 'open_app', app: 'C:\\Windows\\System32\\cmd.exe' }, { action: 'open_app', app: 'python' }, { action: 'open_app', app: 'explorer' }, { action: 'type_text', name: 'Address', text: 'javascript:alert(1)' },
+    ...['win+r', 'ctrl+esc', 'Ctrl + Escape', 'ctrl+shift+esc', 'lwin', 'alt+space', 'alt+tab', 'ctrl+shift+i', 'ctrl+shift+j', 'ctrl+shift+c', 'f12'].map(keys => ({ action: 'hotkey', keys })), null])
     assert.throws(() => engineStep(step), Error, JSON.stringify(step))
   for (const keys of ['Ctrl+L', 'f', 'enter', 'escape', 'ctrl+shift+t', 'alt+left']) assert.equal(engineStep({ action: 'hotkey', keys }).tool, 'hotkey')
   const { calls, fast } = engine()
   await assert.rejects(fast.run('desktop_steps', { steps: [{ action: 'click', name: 'OK' }, { action: 'hotkey', keys: 'Win+R' }] }), /shortcut is not allowed/)
   assert.equal(calls.length, 0)
 })
-test('input never reaches terminals, Start, or the Explorer address bar', async () => {
+test('input never reaches terminals, Start, or File Explorer', async () => {
   const type = { action: 'type_text', name: 'ok', text: 'powershell', press_enter: true }
-  for (const [foreground, step, sent] of [['WindowsTerminal.exe', type, 0], ['SearchHost.exe', { action: 'click', name: 'Open' }, 0], ['explorer.exe', type, 0], ['explorer.exe', { action: 'hotkey', keys: 'enter' }, 0], [null, type, 0], ['explorer.exe', { action: 'click', name: 'Downloads' }, 1], ['chrome.exe', type, 1]]) {
+  for (const [foreground, step, sent] of [['WindowsTerminal.exe', type, 0], ['SearchHost.exe', { action: 'click', name: 'Open' }, 0], ['explorer.exe', type, 0], ['explorer.exe', { action: 'hotkey', keys: 'enter' }, 0], [null, type, 0], ['explorer.exe', { action: 'click', name: 'setup.exe', double: true }, 0], ['chrome.exe', type, 1]]) {
     const { calls, fast } = engine(undefined, foreground)
     await fast.run('desktop_screen')
     const result = await fast.run('desktop_steps', { steps: [step] })
@@ -69,7 +69,8 @@ test('input never reaches terminals, Start, or the Explorer address bar', async 
   }
 })
 test('input goes only to the window last shown, and typing only to a field that exists', async () => {
-  const { calls, window, fast } = engine()
+  let screen = 'e1 edit "Find" (5,5)', fail = false
+  const { calls, window, fast } = engine(({ name }) => ({ isError: fail && name === 'desktop_act', content: [{ type: 'text', text: screen }] }))
   const acts = () => calls.filter(c => c.name === 'desktop_act').length
   const click = { steps: [{ action: 'click', name: 'A' }] }
   assert.match((await fast.run('desktop_steps', click)).text, /not the one last shown/) // Nothing shown yet.
@@ -79,8 +80,18 @@ test('input goes only to the window last shown, and typing only to a field that 
   assert.equal(acts(), 1)
   window.hwnd = 3 // A step that opens a page makes its window the target.
   assert.equal((await fast.run('desktop_steps', { steps: [{ action: 'open_url', url: 'https://x.com' }, ...click.steps] })).ok, true)
-  assert.match((await fast.run('desktop_steps', { steps: [{ action: 'type_text', name: 'Search', text: 'hi' }] })).text, /no "Search" field/)
+  const type = async name => (await fast.run('desktop_steps', { steps: [{ action: 'type_text', name, text: 'hi' }] })).text
+  assert.match(await type('Search'), /No text field/)
+  assert.match(await type('Fin'), /No text field/) // Part of a name is not enough.
+  screen = 'e1 btn "Find" (5,5)'; assert.match(await type('Find'), /No text field/)
+  screen = 'e1 edit "Find" (5,5)\ne2 edit "Find" (9,9)'; assert.match(await type('Find'), /More than one/)
   assert.equal(acts(), 3)
+  screen = '[MENU] e1 edit "Find" (5,5)'; await type('Find'); assert.equal(acts(), 4)
+  // Opening something else than asked, or failing to open it, leaves no window to type into.
+  const open = app => fast.run('desktop_steps', { steps: [{ action: 'open_app', app }, ...click.steps] })
+  assert.equal((await open('notepad')).ok, false); assert.equal(acts(), 5)
+  assert.equal((await open('chrome')).ok, true); assert.equal(acts(), 7)
+  fail = true; await fast.run('desktop_steps', { steps: [{ action: 'open_app', app: 'chrome' }] }); assert.equal(acts(), 8)
   fast.stop()
 })
 test('Stop ends the remaining steps, and the engine reconnects for the next request', async () => {
@@ -91,6 +102,15 @@ test('Stop ends the remaining steps, and the engine reconnects for the next requ
   await assert.rejects(desktop.execute('desktop_steps', { steps: [{ action: 'click', name: 'A' }, { action: 'click', name: 'B' }] }, 'a'))
   assert.equal(calls.length, 1)
   assert.equal((await desktop.execute('desktop_screen', {}, 'a')).success, true)
+  desktop.stop()
+})
+test('opening a page also returns the new screen when the engine is installed', async () => {
+  const { fast } = engine()
+  const desktop = new WindowsTools('.', fast)
+  desktop.run = async () => ({ foregroundVerified: true })
+  const { contentItems } = await desktop.execute('windows_open', { app: 'chrome', url: 'https://x.com' }, 'a')
+  assert.match(contentItems[1].text, /^Screen now:\ne1 edit/)
+  assert.equal(fast.target, '1')
   desktop.stop()
 })
 test('without the engine installed, its tools are unavailable', async () => {

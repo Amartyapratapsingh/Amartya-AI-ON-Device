@@ -57,7 +57,14 @@ export class WindowsTools {
       for (const [id, c] of this.captures) if (Date.now() - c.at > 30000) this.captures.delete(id)
       return { contentItems: [{ type: 'inputText', text: JSON.stringify({ ...result, image: undefined, captureId }) }, { type: 'inputImage', imageUrl: result.image }], success: true }
     }
-    return { contentItems: [{ type: 'inputText', text: JSON.stringify(result) }], success: true }
+    const contentItems = [{ type: 'inputText', text: JSON.stringify(result) }]
+    // Include the new screen, so the assistant can go on without another round trip.
+    if (name === 'windows_open' && this.fast.available) try {
+      if (args.url) await this.fast.call('desktop_act', { tool: 'wait', args: { ms: 700 } })
+      contentItems.push({ type: 'inputText', text: `Screen now:\n${(await this.fast.look()).text}` })
+    } catch {}
+    if (generation !== this.generation) throw new Error('Stopped by user.')
+    return { contentItems, success: true }
   }
   run(payload) {
     return new Promise((resolve, reject) => {
